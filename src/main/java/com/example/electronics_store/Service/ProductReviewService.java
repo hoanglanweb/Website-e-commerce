@@ -1,20 +1,15 @@
 package com.example.electronics_store.Service;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.electronics_store.Model.Product;
 import com.example.electronics_store.Model.ProductReview;
-import com.example.electronics_store.Model.ReviewReaction;
 import com.example.electronics_store.Model.User;
 import com.example.electronics_store.Repository.ProductRepository;
 import com.example.electronics_store.Repository.ProductReviewRepository;
-import com.example.electronics_store.Repository.ReviewReactionRepository;
 import com.example.electronics_store.Repository.UserRepository;
 
 @Service
@@ -23,17 +18,14 @@ public class ProductReviewService {
     private final ProductReviewRepository reviewRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
-    private final ReviewReactionRepository reactionRepository;
 
     public ProductReviewService(
             ProductReviewRepository reviewRepository,
             ProductRepository productRepository,
-            UserRepository userRepository,
-            ReviewReactionRepository reactionRepository) {
+            UserRepository userRepository) {
         this.reviewRepository = reviewRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
-        this.reactionRepository = reactionRepository;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +56,7 @@ public class ProductReviewService {
         reviewRepository.save(review);
     }
 
-   @Transactional
+    @Transactional
     public void addReply(Long parentReviewId, String userEmail, String comment) {
         if (comment == null || comment.trim().isEmpty()) {
             throw new IllegalArgumentException("Nội dung trả lời không được để trống.");
@@ -96,50 +88,6 @@ public class ProductReviewService {
         reply.setComment(cleanedComment);
 
         reviewRepository.save(reply);
-    }
-
-    @Transactional
-    public Map<String, Long> toggleReaction(Long reviewId, String reactionType, String actorKey) {
-        String normalizedType = (reactionType == null || reactionType.isBlank())
-                ? "LIKE"
-                : reactionType.trim().toUpperCase();
-
-        ProductReview review = reviewRepository.findById(reviewId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bình luận."));
-
-        reactionRepository.findByReviewIdAndActorKeyAndReactionType(reviewId, actorKey, normalizedType)
-                .ifPresentOrElse(
-                        reactionRepository::delete,
-                        () -> {
-                            ReviewReaction rr = new ReviewReaction();
-                            rr.setReview(review);
-                            rr.setReactionType(normalizedType);
-                            rr.setActorKey(actorKey);
-                            reactionRepository.save(rr);
-                        });
-
-        return getReactionCountsForReview(reviewId);
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, Long> getReactionCountsForReview(Long reviewId) {
-        Map<String, Long> counts = new LinkedHashMap<>();
-        counts.put("LIKE", reactionRepository.countByReviewIdAndReactionType(reviewId, "LIKE"));
-        counts.put("HELPFUL", reactionRepository.countByReviewIdAndReactionType(reviewId, "HELPFUL"));
-        counts.put("LOVE", reactionRepository.countByReviewIdAndReactionType(reviewId, "LOVE"));
-        return counts;
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, Map<String, Long>> getReactionCountsForReviews(List<ProductReview> reviews) {
-        Map<Long, Map<String, Long>> result = new HashMap<>();
-        if (reviews == null || reviews.isEmpty()) {
-            return result;
-        }
-        for (ProductReview rev : reviews) {
-            result.put(rev.getId(), getReactionCountsForReview(rev.getId()));
-        }
-        return result;
     }
 
     @Transactional

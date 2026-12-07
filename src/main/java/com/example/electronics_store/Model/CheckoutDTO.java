@@ -6,6 +6,8 @@ public class CheckoutDTO {
     private String shippingAddress;
     private String note;
     private String paymentMethod = "COD";
+    private Boolean applyVoucher = false;
+    private String voucherCode;
 
     public String getRecipientName() { return recipientName; }
     public void setRecipientName(String recipientName) { this.recipientName = recipientName; }
@@ -21,4 +23,10 @@ public class CheckoutDTO {
 
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+
+    public Boolean getApplyVoucher() { return applyVoucher; }
+    public void setApplyVoucher(Boolean applyVoucher) { this.applyVoucher = applyVoucher; }
+
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
 }

@@ -1,0 +1,38 @@
+package com.example.electronics_store.Controller;
+
+import java.util.List;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ModelAttribute;
+
+import com.example.electronics_store.Model.Brand;
+import com.example.electronics_store.Model.Category;
+import com.example.electronics_store.Repository.BrandRepository;
+import com.example.electronics_store.Repository.CategoryRepository;
+
+@ControllerAdvice
+public class GlobalMenuAdvice {
+
+    private final CategoryRepository categoryRepository;
+    private final BrandRepository brandRepository;
+
+    public GlobalMenuAdvice(CategoryRepository categoryRepository, BrandRepository brandRepository) {
+        this.categoryRepository = categoryRepository;
+        this.brandRepository = brandRepository;
+    }
+
+    @ModelAttribute("navCategories")
+    public List<Category> populateCategories() {
+        return categoryRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
+                .filter(c -> c.getStatus() == null || Boolean.TRUE.equals(c.getStatus()))
+                .toList();
+    }
+
+    @ModelAttribute("navBrands")
+    public List<Brand> populateBrands() {
+        return brandRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
+                .filter(b -> b.getStatus() == null || Boolean.TRUE.equals(b.getStatus()))
+                .toList();
+    }
+}

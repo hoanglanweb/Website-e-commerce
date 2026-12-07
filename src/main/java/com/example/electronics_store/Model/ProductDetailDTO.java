@@ -16,10 +16,12 @@ public class ProductDetailDTO {
     private BigDecimal basePrice;
     private Integer stockQuantity;
 
-    // Nội dung từ bảng product_descriptions
+    // Nội dung mô tả & đặc điểm nổi bật từ bảng products
+    private String description;
     private String shortDescription;
     private String introductionTitle;
     private String introduction;
+    private String highlights;
     private List<String> highlightList = Collections.emptyList();
 
     // Các mục nội dung chi tiết từ bảng product_description_sections
@@ -228,6 +230,22 @@ public class ProductDetailDTO {
         this.basePrice = basePrice;
     }
 
+    public Integer getStockQuantity() {
+        return stockQuantity;
+    }
+
+    public void setStockQuantity(Integer stockQuantity) {
+        this.stockQuantity = stockQuantity;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
     public String getShortDescription() {
         return shortDescription;
     }
@@ -250,6 +268,14 @@ public class ProductDetailDTO {
 
     public void setIntroduction(String introduction) {
         this.introduction = introduction;
+    }
+
+    public String getHighlights() {
+        return highlights;
+    }
+
+    public void setHighlights(String highlights) {
+        this.highlights = highlights;
     }
 
     public List<String> getHighlightList() {
@@ -362,11 +388,5 @@ public class ProductDetailDTO {
 
     public void setRelatedProducts(List<ProductCardDTO> relatedProducts) {
         this.relatedProducts = relatedProducts;
-    }
-    public Integer getStockQuantity() {
-    return stockQuantity;
-    }
-    public void setStockQuantity(Integer stockQuantity) {
-        this.stockQuantity = stockQuantity;
     }
 }

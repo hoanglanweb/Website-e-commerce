@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <body>
-    <aside th:fragment="sidebar(activeMenu)"
+   <aside th:fragment="sidebar(activeMenu)"
            id="adminSidebar"
-           class="hidden lg:flex w-60 bg-white border-r border-zinc-200 shrink-0 flex-col justify-between">
+           class="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto w-60 bg-white border-r border-zinc-200 shrink-0 flex-col justify-between">
         <div class="p-4 space-y-5"
              th:with="menu=${activeMenu != null ? activeMenu : ''},
                       isProductGroup=${menu == 'products' or menu == 'product-form' or menu == 'accessories' or menu == 'accessory-form'}">
@@ -21,6 +21,14 @@
                    class="flex items-center gap-3 px-3.5 py-2.5 transition-colors">
                     <i class="fa-solid fa-receipt w-4 text-center"></i>
                     <span>Đơn hàng</span>
+                </a>
+
+
+               <a th:href="@{/admin/payments}"
+                    th:classappend="${menu == 'payments'} ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'"
+                    class="flex items-center gap-3 px-3.5 py-2.5 transition-colors">
+                        <i class="fa-solid fa-credit-card w-4 text-center"></i>
+                        <span>Thanh toán</span>
                 </a>
 
                 <!-- Dropdown Sản phẩm: tách riêng Laptop & Phụ kiện -->
@@ -63,15 +71,13 @@
                             <i class="fa-solid fa-keyboard text-[11px] opacity-75"></i>
                         </a>
 
-                        <a th:href="@{/admin/accessories/new}"
-                           th:classappend="${menu == 'accessory-form'} ? 'bg-zinc-950 text-white font-bold' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'"
-                           class="flex items-center justify-between px-3 py-2 text-xs transition-colors">
-                            <span>+ Thêm Phụ kiện</span>
-                            <i class="fa-solid fa-plus text-[11px] text-blue-600"></i>
-                        </a>
                     </div>
                 </div>
-
+                <a th:href="@{/admin/imports}"
+                   class="h-9 px-3 bg-white border border-zinc-300 hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors">
+                    <i class="fa-solid fa-warehouse text-[11px]"></i>
+                    <span>Nhập hàng & Giá gốc</span>
+                </a>
                 <a th:href="@{/admin/categories}"
                    th:classappend="${menu == 'catalog'} ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'"
                    class="flex items-center gap-3 px-3.5 py-2.5 transition-colors">
@@ -86,8 +92,8 @@
                     <span>Khách hàng</span>
                 </a>
 
-                <a th:href="@{/admin/promotions}"
-                   th:classappend="${menu == 'promotions'} ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'"
+                <a th:href="@{/admin/vouchers}"
+                   th:classappend="${menu == 'vouchers'} ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'"
                    class="flex items-center gap-3 px-3.5 py-2.5 transition-colors">
                     <i class="fa-solid fa-percent w-4 text-center"></i>
                     <span>Khuyến mãi</span>
@@ -108,8 +114,22 @@
             </div>
         </div>
 
-        <div class="p-4 border-t border-zinc-200 text-[11px] text-zinc-500">
-            Khu vực giao hàng mặc định: <strong class="text-zinc-800">TP. Hồ Chí Minh</strong>
+        <div class="p-4 border-t border-zinc-200 space-y-3">
+            <form th:action="@{/logout}" method="post">
+                <input th:if="${_csrf != null}"
+                       type="hidden"
+                       th:name="${_csrf.parameterName}"
+                       th:value="${_csrf.token}" />
+                <button type="submit"
+                        class="w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors">
+                    <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>
+                    <span>Đăng xuất</span>
+                </button>
+            </form>
+
+            <div class="pt-2 border-t border-zinc-100 text-[11px] text-zinc-500">
+                Khu vực giao hàng mặc định: <strong class="text-zinc-800">TP. Hồ Chí Minh</strong>
+            </div>
         </div>
 
         <script>

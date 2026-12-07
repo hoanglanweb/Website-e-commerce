@@ -29,10 +29,6 @@ public class OrderItem {
     @JoinColumn(name = "product_id", nullable = false, columnDefinition = "BIGINT UNSIGNED")
     private Product product;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "variant_id", nullable = false, columnDefinition = "BIGINT UNSIGNED")
-    private ProductVariant variant;
-
     @Column(name = "product_name", length = 255, nullable = false)
     private String productName;
 
@@ -61,8 +57,7 @@ public class OrderItem {
     public Product getProduct() { return product; }
     public void setProduct(Product product) { this.product = product; }
 
-    public ProductVariant getVariant() { return variant; }
-    public void setVariant(ProductVariant variant) { this.variant = variant; }
+
 
     public String getProductName() { return productName; }
     public void setProductName(String productName) { this.productName = productName; }

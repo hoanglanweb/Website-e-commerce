@@ -14,8 +14,14 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import com.example.electronics_store.Model.ProductCardDTO;
 import com.example.electronics_store.Model.ProductDetailDTO;
 import com.example.electronics_store.Model.ProductReview;
+import com.example.electronics_store.Repository.BrandRepository;
+import com.example.electronics_store.Repository.CategoryRepository;
 import com.example.electronics_store.Service.ProductReviewService;
 import com.example.electronics_store.Service.ProductService;
+import com.example.electronics_store.Service.RecentlyViewedService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 @Controller
 @RequestMapping("/products")
@@ -23,20 +29,34 @@ public class ProductController {
 
     private final ProductService productService;
     private final ProductReviewService reviewService;
+    private final RecentlyViewedService recentlyViewedService;
+    private final CategoryRepository categoryRepository;
+    private final BrandRepository brandRepository;
 
-    public ProductController(ProductService productService, ProductReviewService reviewService) {
+    public ProductController(ProductService productService,
+            ProductReviewService reviewService,
+            RecentlyViewedService recentlyViewedService,
+            CategoryRepository categoryRepository,
+            BrandRepository brandRepository) {
         this.productService = productService;
         this.reviewService = reviewService;
+        this.recentlyViewedService = recentlyViewedService;
+        this.categoryRepository = categoryRepository;
+        this.brandRepository = brandRepository;
     }
 
     @GetMapping("/{slug}")
     public String viewProductDetail(
             @PathVariable("slug") String slug,
             @RequestParam(value = "variantId", required = false) Long variantId,
+            HttpServletRequest request,
+            HttpServletResponse response,
             Model model) {
         try {
-            ProductDetailDTO productDetail = productService.getProductDetailBySlug(slug, variantId);
+            ProductDetailDTO productDetail = productService.getProductDetailBySlug(slug);
             model.addAttribute("product", productDetail);
+
+            recentlyViewedService.recordView(request, response, productDetail.getProductId(), "PRODUCT");
 
             List<ProductReview> reviews = reviewService.getReviewsByProductId(productDetail.getProductId());
             double avg = reviews.isEmpty()
@@ -58,16 +78,34 @@ public class ProductController {
             @RequestParam(value = "brand", required = false) String brand,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "sort", required = false) String sort,
-            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "sort", required = false, defaultValue = "default") String sort,
+            @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "12") int size,
             Model model) {
 
-        Page<ProductCardDTO> resultPage = productService.searchProducts(brand, category, keyword, sort, page, size);
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.max(size, 1);
+        String normalizedBrand = (brand != null && !brand.isBlank()) ? brand.trim().toUpperCase() : "ALL";
+        String normalizedCategory = (category != null && !category.isBlank()) ? category.trim() : "ALL";
+        String normalizedKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : "";
+        String normalizedSort = (sort != null && !sort.isBlank()) ? sort.trim().toLowerCase() : "default";
+
+        Page<ProductCardDTO> resultPage = productService.searchProducts(
+                normalizedBrand, normalizedCategory, normalizedKeyword, normalizedSort, safePage - 1, safeSize);
+
         model.addAttribute("products", resultPage.getContent());
         model.addAttribute("resultPage", resultPage);
-        model.addAttribute("keyword", keyword);
-        return "Home"; // Đổi thành tên template danh sách/tìm kiếm nếu bạn dùng file riêng
+        model.addAttribute("currentPage", safePage);
+        model.addAttribute("totalPages", resultPage.getTotalPages());
+        model.addAttribute("totalItems", resultPage.getTotalElements());
+        model.addAttribute("selectedBrand", normalizedBrand);
+        model.addAttribute("selectedCategory", normalizedCategory);
+        model.addAttribute("keyword", normalizedKeyword);
+        model.addAttribute("selectedSort", normalizedSort);
+        model.addAttribute("categories", categoryRepository.findAll());
+        model.addAttribute("brands", brandRepository.findAll());
+
+        return "Home";
     }
 
     @GetMapping("/api/search-suggestions")

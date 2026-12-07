@@ -27,8 +27,8 @@ public class CartItem {
     private Cart cart;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "variant_id", nullable = false, columnDefinition = "BIGINT UNSIGNED")
-    private ProductVariant variant;
+    @JoinColumn(name = "product_id", nullable = false, columnDefinition = "BIGINT UNSIGNED")
+    private Product product;
 
     @Column(name = "quantity", nullable = false)
     private Integer quantity = 1;
@@ -57,12 +57,12 @@ public class CartItem {
         this.cart = cart;
     }
 
-    public ProductVariant getVariant() {
-        return variant;
+    public Product getProduct() {
+        return product;
     }
 
-    public void setVariant(ProductVariant variant) {
-        this.variant = variant;
+    public void setProduct(Product product) {
+        this.product = product;
     }
 
     public Integer getQuantity() {

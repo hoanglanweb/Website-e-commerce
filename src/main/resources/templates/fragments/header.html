@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Header Fragment</title>
+</head>
+<body>
+    <header th:fragment="header()"
+            class="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-zinc-200/80 supports-[backdrop-filter]:bg-white/70">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+
+            <!-- 1. Logo & Danh mục -->
+            <div class="flex items-center gap-10">
+                <a th:href="@{/}" href="#"
+                   class="flex items-center gap-2.5 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
+                    <div class="w-9 h-9 bg-zinc-950 flex items-center justify-center text-white group-hover:bg-blue-600 transition-colors duration-300">
+                        <i class="fa-solid fa-laptop text-[15px]"></i>
+                    </div>
+                    <span class="text-[17px] font-extrabold tracking-tight text-zinc-950">
+                        Electronics
+                    </span>
+                </a>
+
+                <!-- Menu danh mục với Dropdown (Desktop) -->
+                <nav class="hidden lg:flex items-center gap-1 text-[13px] font-medium text-zinc-600">
+
+                   <!-- 1. Danh mục Sản phẩm -->
+                    <div class="relative group">
+                        <button type="button"
+                                class="flex items-center gap-1.5 px-3 py-2 hover:text-zinc-950 hover:bg-zinc-100 transition-colors">
+                            <span>Danh Mục</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-zinc-400 group-hover:rotate-180 transition-transform"></i>
+                        </button>
+                        <!-- Dropdown Panel -->
+                        <div class="absolute top-full left-0 w-56 bg-white border border-zinc-200 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 py-2">
+                            <a th:href="@{/(brand=${selectedBrand})} + '#products'"
+                            th:classappend="${selectedCategory == null or selectedCategory == 'ALL'} ? 'text-blue-600 bg-zinc-50 font-bold' : ''"
+                            class="flex items-center justify-between px-4 py-2.5 hover:bg-zinc-50 hover:text-blue-600 transition-colors">
+                                <span>Tất cả sản phẩm</span>
+                            </a>
+
+                            <a th:each="c : ${categories}"
+                            th:if="${c.status == null or c.status}"
+                            th:href="@{/(category=${c.categoryName}, brand=${selectedBrand})} + '#products'"
+                            th:classappend="${selectedCategory != null and #strings.equalsIgnoreCase(selectedCategory, c.categoryName)} ? 'text-blue-600 bg-zinc-50 font-bold' : ''"
+                            class="flex items-center justify-between px-4 py-2.5 hover:bg-zinc-50 hover:text-blue-600 transition-colors">
+                                <span th:text="${c.categoryName}">Laptop Gaming</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- 2. Thương hiệu -->
+                    <div class="relative group">
+                        <button type="button"
+                                class="flex items-center gap-1.5 px-3 py-2 hover:text-zinc-950 hover:bg-zinc-100 transition-colors">
+                            <span>Thương Hiệu</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-zinc-400 group-hover:rotate-180 transition-transform"></i>
+                        </button>
+                        <!-- Dropdown Panel -->
+                        <div class="absolute top-full left-0 w-48 bg-white border border-zinc-200 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 py-2">
+                            <a th:href="@{/(category=${selectedCategory != null and selectedCategory != 'ALL' ? selectedCategory : null})} + '#products'"
+                            th:classappend="${selectedBrand == null or selectedBrand == 'ALL'} ? 'text-blue-600 bg-zinc-50' : ''"
+                            class="block px-4 py-2 hover:bg-zinc-50 hover:text-blue-600 font-semibold transition-colors">
+                                Tất cả thương hiệu
+                            </a>
+
+                            <a th:each="b : ${brands}"
+                            th:if="${b.status == null or b.status}"
+                            th:href="@{/(brand=${b.brandName}, category=${selectedCategory != null and selectedCategory != 'ALL' ? selectedCategory : null})} + '#products'"
+                            th:text="${b.brandName}"
+                            th:classappend="${selectedBrand != null and #strings.equalsIgnoreCase(selectedBrand, b.brandName)} ? 'text-blue-600 bg-zinc-50' : ''"
+                            class="block px-4 py-2 hover:bg-zinc-50 hover:text-blue-600 font-semibold transition-colors">
+                                MSI
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- 3. Phụ kiện -->
+                    <a th:href="@{/accessories} + '#products'"
+                       th:classappend="${activeNav == 'accessories'} ? 'text-blue-600 bg-zinc-100 font-bold' : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'"
+                       class="px-3 py-2 transition-colors">
+                        Phụ Kiện
+                    </a>
+                </nav>
+            </div>
+
+            <!-- 2. Ô Tìm Kiếm (Trung tâm) -->
+            <div id="searchContainer" class="hidden md:flex flex-1 max-w-sm relative">
+                <form th:action="@{/} + '#products'" method="get" class="relative w-full" autocomplete="off">
+                    <input th:if="${selectedBrand != null and selectedBrand != 'ALL'}"
+                           type="hidden" name="brand" th:value="${selectedBrand}">
+                    <input th:if="${selectedCategory != null and selectedCategory != 'ALL'}"
+                           type="hidden" name="category" th:value="${selectedCategory}">
+
+                    <input type="text"
+                           id="liveSearchInput"
+                           name="keyword"
+                           th:value="${keyword}"
+                           placeholder="Tìm kiếm laptop MSI, Acer, Asus, Lenovo..."
+                           class="w-full h-10 bg-zinc-100 border border-transparent pl-10 pr-9 text-[13px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-zinc-900 transition-colors">
+
+                    <button type="submit" aria-label="Tìm kiếm"
+                            class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-950 text-[13px] transition-colors">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+
+                    <a th:if="${keyword != null and !keyword.isEmpty()}"
+                       th:href="@{/(brand=${selectedBrand != null and selectedBrand != 'ALL' ? selectedBrand : null}, category=${selectedCategory != null and selectedCategory != 'ALL' ? selectedCategory : null})} + '#products'"
+                       title="Xóa từ khóa tìm kiếm"
+                       class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-950 text-xs transition-colors">
+                        <i class="fa-solid fa-xmark"></i>
+                    </a>
+
+                    <!-- Khung Dropdown gợi ý sản phẩm -->
+                    <div id="searchDropdown"
+                         class="hidden absolute top-full left-0 right-0 mt-1.5 bg-white border border-zinc-200 shadow-2xl z-50 divide-y divide-zinc-100 max-h-96 overflow-y-auto">
+                    </div>
+                </form>
+            </div>
+
+            <!-- 3. Giỏ hàng & Đăng nhập (Góc phải) -->
+            <div class="flex items-center gap-2">
+                <a th:if="${currentUserFullName != null}"
+                   th:href="@{/cart}"
+                   class="relative w-10 h-10 flex items-center justify-center hover:bg-zinc-100 text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600"
+                   aria-label="Giỏ hàng">
+                    <i class="fa-solid fa-cart-shopping text-[15px]"></i>
+                    <span th:text="${cartCount != null ? cartCount : 0}"
+                          class="absolute top-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-bold min-w-4 h-4 px-1 flex items-center justify-center tabular-nums ring-2 ring-white">
+                        0
+                    </span>
+                </a>
+
+                <button th:if="${currentUserFullName == null}"
+                        type="button"
+                        onclick="openLoginRequiredModal()"
+                        class="relative w-10 h-10 flex items-center justify-center hover:bg-zinc-100 text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600"
+                        aria-label="Giỏ hàng">
+                    <i class="fa-solid fa-cart-shopping text-[15px]"></i>
+                    <span class="absolute top-1.5 right-1.5 bg-blue-600 text-white text-[10px] font-bold min-w-4 h-4 px-1 flex items-center justify-center tabular-nums ring-2 ring-white">
+                        0
+                    </span>
+                </button>
+
+                <div th:if="${currentUserFullName == null}" class="flex items-center gap-3">
+                    <a th:href="@{/login}"
+                       class="text-xs font-semibold uppercase tracking-wider text-zinc-700 hover:text-blue-600 transition-colors">
+                        Đăng nhập
+                    </a>
+                    <span class="text-zinc-300">|</span>
+                    <a th:href="@{/register}"
+                       class="text-xs font-semibold uppercase tracking-wider text-zinc-700 hover:text-blue-600 transition-colors">
+                        Đăng ký
+                    </a>
+                </div>
+
+                <div th:if="${currentUserFullName != null}" class="flex items-center gap-2.5">
+                    <a th:if="${isAdmin}"
+                       th:href="@{/admin}"
+                       title="Vào trang quản trị"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-blue-600 text-white text-xs font-bold transition-colors">
+                        <i class="fa-solid fa-shield-halved text-[11px]"></i>
+                        <span>Quản trị</span>
+                    </a>
+
+                    <a th:if="${!isAdmin}"
+                       th:href="@{/profile}"
+                       title="Xem hồ sơ cá nhân"
+                       class="text-xs font-semibold text-zinc-800 hover:text-blue-600 flex items-center gap-1.5 transition-colors">
+                        <i class="fa-regular fa-user text-blue-600"></i>
+                        <span th:text="${currentUserFullName}">Tên người dùng</span>
+                    </a>
+
+                    <form th:action="@{/logout}" method="post" class="inline">
+                        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                        <button type="submit"
+                                class="text-xs font-semibold text-red-600 hover:underline ml-1">
+                            Đăng xuất
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Script nằm trong fragment để trang nào chèn header cũng có -->
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                window.openLoginRequiredModal = function () {
+                    const modal = document.getElementById('loginRequiredModal');
+                    if (!modal) return;
+                    modal.classList.remove('hidden');
+                    document.body.classList.add('overflow-hidden');
+                };
+
+                window.closeLoginRequiredModal = function () {
+                    const modal = document.getElementById('loginRequiredModal');
+                    if (!modal) return;
+                    modal.classList.add('hidden');
+                    document.body.classList.remove('overflow-hidden');
+                };
+
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') {
+                        window.closeLoginRequiredModal();
+                        const dd = document.getElementById('searchDropdown');
+                        if (dd) dd.classList.add('hidden');
+                    }
+                });
+
+                const cartToast = document.getElementById('cartToast');
+                if (cartToast) {
+                    setTimeout(() => {
+                        cartToast.classList.add('opacity-0');
+                        setTimeout(() => cartToast.remove(), 300);
+                    }, 3000);
+                }
+
+                const searchInput = document.getElementById('liveSearchInput');
+                const searchDropdown = document.getElementById('searchDropdown');
+                const searchContainer = document.getElementById('searchContainer');
+                const MIN_LENGTH = 2; // phải khớp với HomeService
+                let searchTimer = null;
+                let searchController = null;
+
+                function formatVND(price) {
+                    if (price == null || price === '') return 'Liên hệ';
+                    const num = Number(price);
+                    if (!Number.isFinite(num)) return 'Liên hệ';
+                    return Math.round(num).toLocaleString('vi-VN') + 'đ';
+                }
+
+                function resolveSearchImg(raw) {
+                    const fallback = '/uploads/img/H1M-014VN.webp';
+                    if (!raw || !String(raw).trim()) return fallback;
+                    const val = String(raw).trim();
+                    if (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:')) {
+                        return val;
+                    }
+                    return '/uploads/img/' + val.replace(/^\/?uploads\/img\//, '');
+                }
+
+                function escapeHtml(str) {
+                    if (str == null) return '';
+                    return String(str)
+                        .replace(/&/g, '\x26amp;')
+                        .replace(/</g, '\x26lt;')
+                        .replace(/>/g, '\x26gt;')
+                        .replace(/"/g, '\x26quot;')
+                        .replace(/'/g, '\x26#39;');
+                }
+
+                function renderItem(item) {
+                    const imgSrc = resolveSearchImg(item.imageUrl);
+                    const baseHref = item.slug
+                        ? `/products/${encodeURIComponent(item.slug)}`
+                        : (item.id ? `/products/${item.id}` : '#');
+                    const href = item.variantId
+                        ? `${baseHref}?variantId=${encodeURIComponent(item.variantId)}`
+                        : baseHref;
+
+                    return `
+                        <a href="${escapeHtml(href)}"
+                           class="flex items-center gap-3 p-2.5 hover:bg-zinc-50 transition-colors group">
+                            <div class="w-14 h-12 bg-zinc-100 border border-zinc-200 p-1 shrink-0 flex items-center justify-center">
+                                <img src="${escapeHtml(imgSrc)}"
+                                     alt="${escapeHtml(item.productName || 'Sản phẩm')}"
+                                     onerror="this.onerror=null; this.src='/uploads/img/H1M-014VN.webp';"
+                                     class="w-full h-full object-contain group-hover:scale-105 transition-transform">
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold text-zinc-950 group-hover:text-blue-600 line-clamp-1 transition-colors">
+                                    ${escapeHtml(item.productName || 'Sản phẩm')}
+                                </p>
+                                <p class="text-[11px] text-zinc-500 line-clamp-1 mt-0.5">
+                                    ${escapeHtml(item.configurationSummary || '')}
+                                </p>
+                                <p class="text-xs font-extrabold text-blue-600 tabular-nums mt-0.5">
+                                    ${formatVND(item.price)}
+                                </p>
+                            </div>
+                        </a>
+                    `;
+                }
+
+                if (searchInput && searchDropdown) {
+                    searchInput.addEventListener('input', function () {
+                        const q = this.value.trim();
+                        clearTimeout(searchTimer);
+                        searchController?.abort(); // hủy request cũ
+
+                        if (q.length < MIN_LENGTH) {
+                            searchDropdown.classList.add('hidden');
+                            searchDropdown.innerHTML = '';
+                            return;
+                        }
+
+                        searchTimer = setTimeout(async () => {
+                            searchController = new AbortController();
+                            try {
+                                const url = `/api/search-suggestions?keyword=${encodeURIComponent(q)}`;
+                                const res = await fetch(url, {
+                                    headers: { 'Accept': 'application/json' },
+                                    signal: searchController.signal
+                                });
+                                if (!res.ok) {
+                                    console.warn('Search suggestions HTTP status:', res.status);
+                                    searchDropdown.classList.add('hidden');
+                                    searchDropdown.innerHTML = '';
+                                    return;
+                                }
+                                const data = await res.json();
+                                const items = Array.isArray(data) ? data : (data.items || data.content || []);
+
+                                searchDropdown.innerHTML = items.length === 0
+                                    ? `<div class="p-4 text-center text-xs text-zinc-500">
+                                           Không tìm thấy laptop nào khớp với "<strong class="text-zinc-900">${escapeHtml(q)}</strong>"
+                                       </div>`
+                                    : items.map(renderItem).join('');
+
+                                searchDropdown.classList.remove('hidden');
+                            } catch (err) {
+                                if (err.name === 'AbortError') return;
+                                console.error('Lỗi gợi ý tìm kiếm:', err);
+                            }
+                        }, 250);
+                    });
+
+                    document.addEventListener('click', function (e) {
+                        if (searchContainer && !searchContainer.contains(e.target)) {
+                            searchDropdown.classList.add('hidden');
+                        }
+                    });
+
+                    searchInput.addEventListener('focus', function () {
+                        if (this.value.trim().length >= MIN_LENGTH && searchDropdown.innerHTML.trim() !== '') {
+                            searchDropdown.classList.remove('hidden');
+                        }
+                    });
+                }
+            });
+        </script>
+    </header>
+</body>
+</html>

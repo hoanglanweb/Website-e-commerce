@@ -265,10 +265,11 @@
                 <div class="divide-y divide-zinc-100 max-h-80 overflow-y-auto my-2 pr-1">
                     <div th:each="item : ${cartItems}" class="py-3.5 flex items-center gap-3.5">
                         <div class="w-16 h-14 bg-zinc-100 border border-zinc-200 p-1.5 flex-shrink-0 flex items-center justify-center relative">
-                            <img th:src="${item.imageUrl}"
-                                 th:alt="${item.productName}"
-                                 onerror="this.onerror=null; this.src='/images/default-laptop.png';"
-                                 class="w-full h-full object-contain">
+                            <img th:with="rawImg=${item.imageUrl != null ? #strings.trim(item.imageUrl) : ''}"
+                                th:src="${#strings.isEmpty(rawImg) ? '/uploads/img/H1M-014VN.webp' : (#strings.startsWith(rawImg, 'http') or #strings.startsWith(rawImg, 'data:') or #strings.startsWith(rawImg, '/uploads/img/') ? rawImg : '/uploads/img/' + #strings.replace(rawImg, 'uploads/img/', ''))}"
+                                th:alt="${item.productName}"
+                                onerror="this.onerror=null; this.src='/uploads/img/H1M-014VN.webp';"
+                                class="w-full h-full object-contain">
                             <span th:text="${item.quantity}"
                                   class="absolute -top-2 -right-2 w-5 h-5 bg-zinc-950 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
                                 1
@@ -286,11 +287,42 @@
                     </div>
                 </div>
 
-                <div class="py-4 space-y-2.5 text-sm border-t border-b border-zinc-200">
+                <div class="py-4 space-y-2.5 text-sm border-t border-b border-zinc-200"
+                     th:with="rawSubtotal=${subtotal != null ? subtotal : (totalAmount != null ? totalAmount : T(java.math.BigDecimal).ZERO)}">
                     <div class="flex items-center justify-between text-zinc-600">
                         <span>Tạm tính</span>
                         <span class="font-semibold text-zinc-900 tabular-nums"
-                              th:text="${#numbers.formatDecimal(totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ'}"></span>
+                              th:text="${#numbers.formatDecimal(rawSubtotal, 0, 'POINT', 0, 'COMMA') + 'đ'}">0đ</span>
+                    </div>
+
+                    <div th:if="${isApprovedStudent and studentDiscount != null and studentDiscount.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
+                         class="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 space-y-0.5">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span>
+                                <i class="fa-solid fa-graduation-cap mr-1"></i>
+                                Ưu đãi HS – SV (10%, tối đa 1 triệu)
+                            </span>
+                            <span class="tabular-nums"
+                                  th:text="'-' + ${#numbers.formatDecimal(studentDiscount, 0, 'POINT', 0, 'COMMA')} + 'đ'">
+                                -0đ
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-emerald-600">
+                            Đã áp dụng cho tài khoản sinh viên / học sinh đã duyệt.
+                        </p>
+                    </div>
+
+
+                    <div th:if="${voucherValid and voucherDiscount != null and voucherDiscount.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
+                        class="flex items-center justify-between text-xs text-blue-700 bg-blue-50 border border-blue-200 px-3 py-2">
+                        <span class="font-semibold">
+                            <i class="fa-solid fa-ticket mr-1"></i>
+                            Mã Voucher (<span class="font-mono" th:text="${appliedVoucherCode}">WELCOME10</span>)
+                        </span>
+                        <span class="font-extrabold tabular-nums"
+                            th:text="'-' + ${#numbers.formatDecimal(voucherDiscount, 0, 'POINT', 0, 'COMMA')} + 'đ'">
+                            -0đ
+                        </span>
                     </div>
 
                     <div th:if="${totalSavings != null and totalSavings.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
@@ -310,7 +342,7 @@
                     <span class="text-sm font-bold text-zinc-950">Tổng thanh toán</span>
                     <div class="text-right">
                         <div class="text-2xl font-extrabold text-blue-600 tabular-nums"
-                             th:text="${#numbers.formatDecimal(totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ'}">
+                             th:text="${totalAmount != null ? #numbers.formatDecimal(totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
                         </div>
                         <span class="text-[11px] text-zinc-500">(Đã bao gồm VAT)</span>
                     </div>
@@ -321,8 +353,10 @@
                     <i class="fa-solid fa-lock"></i> Xác nhận đặt hàng
                 </button>
             </div>
+
         </form>
     </main>
+    
 <script>
     (() => {
     const vietnamCities = [

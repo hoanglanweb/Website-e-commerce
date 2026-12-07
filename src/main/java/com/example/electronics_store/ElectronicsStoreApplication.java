@@ -10,4 +10,3 @@ public class ElectronicsStoreApplication {
 		SpringApplication.run(ElectronicsStoreApplication.class, args);
 	}
 }
- 

@@ -58,9 +58,17 @@ public class Product {
     @Column(name = "configuration_summary", length = 500)
     private String configurationSummary;
 
+    // Tổng tồn kho đồng bộ từ các biến thể.
+    @Column(name = "stock_quantity")
+    private Integer stockQuantity = 0;
+
     // Trạng thái sản phẩm: 1 = hoạt động, 0 = không hoạt động.
     @Column(name = "status", nullable = false)
     private Boolean status = true;
+
+    // Các điểm nổi bật của sản phẩm.
+    @Column(name = "highlights", columnDefinition = "TEXT")
+    private String highlights;
 
     // Thời điểm tạo bản ghi, do database tự thiết lập.
     @Column(name = "created_at", insertable = false, updatable = false)
@@ -69,6 +77,9 @@ public class Product {
     // Thời điểm cập nhật, do database tự thiết lập và cập nhật.
     @Column(name = "updated_at", insertable = false)
     private LocalDateTime updatedAt;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
 
     // Constructor mặc định dành cho JPA.
     public Product() {
@@ -139,12 +150,28 @@ public class Product {
         this.configurationSummary = configurationSummary;
     }
 
+    public Integer getStockQuantity() {
+        return stockQuantity != null ? stockQuantity : 0;
+    }
+
+    public void setStockQuantity(Integer stockQuantity) {
+        this.stockQuantity = stockQuantity != null ? stockQuantity : 0;
+    }
+
     public Boolean getStatus() {
         return status;
     }
 
     public void setStatus(Boolean status) {
         this.status = status;
+    }
+
+    public String getHighlights() {
+        return highlights;
+    }
+
+    public void setHighlights(String highlights) {
+        this.highlights = highlights;
     }
 
     public LocalDateTime getCreatedAt() {
@@ -161,5 +188,13 @@ public class Product {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 }

@@ -10,34 +10,25 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.electronics_store.Model.Product;
 import com.example.electronics_store.Model.ProductCardDTO;
-import com.example.electronics_store.Model.ProductDescriptionSection;
 import com.example.electronics_store.Model.ProductDetailDTO;
 import com.example.electronics_store.Model.ProductImage;
 import com.example.electronics_store.Model.ProductSpecification;
-import com.example.electronics_store.Model.ProductVariant;
-import com.example.electronics_store.Model.VariantImage;
-import com.example.electronics_store.Repository.ProductDescriptionRepository;
-import com.example.electronics_store.Repository.ProductDescriptionSectionRepository;
 import com.example.electronics_store.Repository.ProductImageRepository;
 import com.example.electronics_store.Repository.ProductRepository;
 import com.example.electronics_store.Repository.ProductReviewRepository;
 import com.example.electronics_store.Repository.ProductSpecificationRepository;
-import com.example.electronics_store.Repository.ProductVariantRepository;
-import com.example.electronics_store.Repository.VariantImageRepository;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -49,29 +40,17 @@ public class ProductServiceImpl implements ProductService {
     private static final BigDecimal PRICE_70M = new BigDecimal("70000000");
 
     private final ProductRepository productRepository;
-    private final ProductVariantRepository productVariantRepository;
     private final ProductImageRepository productImageRepository;
-    private final VariantImageRepository variantImageRepository;
-    private final ProductDescriptionRepository productDescriptionRepository;
-    private final ProductDescriptionSectionRepository productDescriptionSectionRepository;
     private final ProductSpecificationRepository productSpecificationRepository;
     private final ProductReviewRepository productReviewRepository;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
-            ProductVariantRepository productVariantRepository,
             ProductImageRepository productImageRepository,
-            VariantImageRepository variantImageRepository,
-            ProductDescriptionRepository productDescriptionRepository,
-            ProductDescriptionSectionRepository productDescriptionSectionRepository,
             ProductSpecificationRepository productSpecificationRepository,
             ProductReviewRepository productReviewRepository) {
         this.productRepository = productRepository;
-        this.productVariantRepository = productVariantRepository;
         this.productImageRepository = productImageRepository;
-        this.variantImageRepository = variantImageRepository;
-        this.productDescriptionRepository = productDescriptionRepository;
-        this.productDescriptionSectionRepository = productDescriptionSectionRepository;
         this.productSpecificationRepository = productSpecificationRepository;
         this.productReviewRepository = productReviewRepository;
     }
@@ -79,29 +58,17 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public List<ProductCardDTO> getAllActiveProductCards() {
-        List<ProductCardDTO> cards = productVariantRepository.findAllActiveProductCards();
-        attachReviewCounts(cards);
+        List<ProductCardDTO> cards = productRepository.findAllActiveProductCards();
+        attachReviewCountsAndStocks(cards);
         return cards;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ProductDetailDTO getProductDetailBySlug(String slug, Long variantId) {
+    public ProductDetailDTO getProductDetailBySlug(String slug) {
         Product product = productRepository.findBySlug(slug)
                 .filter(p -> Boolean.TRUE.equals(p.getStatus()))
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm: " + slug));
-
-        List<ProductVariant> activeVariants = productVariantRepository
-                .findByProductIdAndStatusTrueOrderByIdAsc(product.getId());
-
-        if (activeVariants.isEmpty()) {
-            throw new IllegalStateException("Sản phẩm hiện chưa có phiên bản cấu hình nào.");
-        }
-
-        ProductVariant selectedVariant = activeVariants.stream()
-                .filter(v -> variantId != null && v.getId().equals(variantId))
-                .findFirst()
-                .orElse(activeVariants.get(0));
 
         List<ProductImage> productImages = productImageRepository
                 .findByProductIdOrderByDisplayOrderAsc(product.getId());
@@ -147,153 +114,89 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        if (combinedImages.isEmpty() && selectedVariant.getId() != null) {
-            List<VariantImage> variantImages = variantImageRepository
-                    .findByVariantIdOrderByPrimaryDescDisplayOrderAsc(selectedVariant.getId());
-            for (VariantImage vImg : variantImages) {
-                if (vImg.getImageUrl() == null || vImg.getImageUrl().isBlank()) {
-                    continue;
-                }
-                String cleanUrl = vImg.getImageUrl().trim();
-                if (seenImageUrls.add(cleanUrl)) {
-                    combinedImages.add(new ProductDetailDTO.ImageItemDTO(
-                            cleanUrl,
-                            vImg.getAltText() != null ? vImg.getAltText() : product.getProductName(),
-                            Boolean.TRUE.equals(vImg.getPrimary())));
-                }
-            }
-        }
+        int totalStock = product.getStockQuantity() != null ? Math.max(0, product.getStockQuantity()) : 0;
+        String rawDesc = product.getDescription() != null ? product.getDescription().trim() : "";
+        String formattedDesc = rawDesc.replace("\r\n", "\n").replace("\n", "<br/>");
 
-        List<ProductDetailDTO.VariantOptionDTO> variantOptions = activeVariants.stream()
-                .map(v -> new ProductDetailDTO.VariantOptionDTO(
-                        v.getId(),
-                        v.getSku(),
-                        v.getVariantName(),
-                        v.getConfigurationSummary() != null ? v.getConfigurationSummary()
-                                : product.getConfigurationSummary(),
-                        v.getPriceOverride() != null ? v.getPriceOverride() : product.getBasePrice()))
-                .toList();
-        int totalStock = activeVariants.stream()
-                .mapToInt(v -> v.getStockQuantity() != null ? v.getStockQuantity() : 0)
-                .sum();
+        List<String> parsedHighlights = Collections.emptyList();
+        if (product.getHighlights() != null && !product.getHighlights().isBlank()) {
+            parsedHighlights = product.getHighlights().lines()
+                    .map(String::trim)
+                    .map(line -> line.replaceFirst("^[-•*+]\\s*", ""))
+                    .filter(line -> !line.isEmpty())
+                    .toList();
+        }
         ProductDetailDTO dto = new ProductDetailDTO();
         dto.setProductId(product.getId());
         dto.setProductCode(product.getProductCode());
         dto.setProductName(product.getProductName());
         dto.setSlug(product.getSlug());
         dto.setConfigurationSummary(product.getConfigurationSummary());
+        dto.setShortDescription(!rawDesc.isEmpty() ? rawDesc : product.getConfigurationSummary());
+        dto.setDescription(formattedDesc);
+        dto.setHighlights(product.getHighlights());
+        dto.setHighlightList(parsedHighlights);
+        dto.setIntroduction(formattedDesc);
         dto.setBrandName(product.getBrand() != null ? product.getBrand().getBrandName() : "");
         dto.setCategoryName(product.getCategory() != null ? product.getCategory().getCategoryName() : "");
         dto.setBasePrice(product.getBasePrice());
         dto.setStockQuantity(totalStock);
 
-        dto.setSelectedVariantId(selectedVariant.getId());
-        dto.setSelectedSku(selectedVariant.getSku());
-        dto.setSelectedVariantName(selectedVariant.getVariantName());
-        dto.setSelectedConfiguration(
-                selectedVariant.getConfigurationSummary() != null
-                        ? selectedVariant.getConfigurationSummary()
-                        : product.getConfigurationSummary());
-        dto.setDisplayPrice(
-                selectedVariant.getPriceOverride() != null
-                        ? selectedVariant.getPriceOverride()
-                        : product.getBasePrice());
-        dto.setVariants(variantOptions);
-
-        productDescriptionRepository.findByProductId(product.getId())
-                .ifPresent(desc -> {
-                    dto.setShortDescription(desc.getShortDescription());
-                    dto.setIntroductionTitle(desc.getIntroductionTitle());
-                    dto.setIntroduction(desc.getIntroduction());
-                    dto.setHighlightList(parseHighlightsJson(desc.getHighlights()));
-
-                    List<ProductDescriptionSection> rawSections = productDescriptionSectionRepository
-                            .findByProductDescriptionIdOrderByDisplayOrderAscIdAsc(desc.getId());
-
-                    List<ProductDetailDTO.SectionItemDTO> contentSections = new ArrayList<>();
-
-                    for (ProductDescriptionSection sec : rawSections) {
-                        boolean hasText = sec.getSectionContent() != null && !sec.getSectionContent().isBlank();
-                        boolean hasImage = sec.getSectionImage() != null && !sec.getSectionImage().isBlank();
-
-                        if (hasImage) {
-                            String secUrl = sec.getSectionImage().trim();
-                            if (seenImageUrls.add(secUrl)) {
-                                ProductDetailDTO.ImageItemDTO secImg = new ProductDetailDTO.ImageItemDTO(
-                                        secUrl,
-                                        sec.getSectionTitle() != null && !sec.getSectionTitle().isBlank()
-                                                ? sec.getSectionTitle()
-                                                : product.getProductName(),
-                                        false);
-                                combinedImages.add(secImg);
-                                if (combinedImages.size() > 1) {
-                                    extraGalleryImages.add(secImg);
-                                }
-                            }
-                        }
-
-                        if (hasText) {
-                            contentSections.add(new ProductDetailDTO.SectionItemDTO(
-                                    sec.getSectionTitle(),
-                                    sec.getSectionContent(),
-                                    sec.getSectionImage()));
-                        }
-                    }
-
-                    dto.setSections(contentSections);
-                });
+        dto.setSelectedSku(product.getProductCode());
+        dto.setSelectedConfiguration(product.getConfigurationSummary());
+        dto.setDisplayPrice(product.getBasePrice());
+        dto.setVariants(List.of());
+        dto.setSections(List.of());
 
         dto.setImages(combinedImages);
         dto.setExtraImages(extraGalleryImages);
 
         List<ProductSpecification> specs = productSpecificationRepository.findAllByProductIdSorted(product.getId());
 
-        List<ProductCardDTO> allCards = productVariantRepository.findAllActiveProductCards();
-        attachReviewCounts(allCards);
+        List<ProductCardDTO> allCards = productRepository.findAllActiveProductCards();
+        attachReviewCountsAndStocks(allCards);
 
-        if (variantOptions.size() <= 1) {
-            BigDecimal currentPrice = dto.getDisplayPrice() != null ? dto.getDisplayPrice() : BigDecimal.ZERO;
-            boolean isCurrentGaming = isGamingProduct(product.getProductName());
-            String currentSegment = resolvePriceSegment(currentPrice);
+        BigDecimal currentPrice = dto.getDisplayPrice() != null ? dto.getDisplayPrice() : BigDecimal.ZERO;
+        boolean isCurrentGaming = isGamingProduct(product.getProductName());
+        String currentSegment = resolvePriceSegment(currentPrice);
 
-            List<ProductCardDTO> otherModels = allCards.stream()
-                    .filter(c -> c.getProductId() != null && !c.getProductId().equals(product.getId()))
-                    .filter(c -> isGamingProduct(c.getProductName()) == isCurrentGaming)
-                    .filter(c -> c.getPrice() != null && currentSegment.equals(resolvePriceSegment(c.getPrice())))
-                    .toList();
+        List<ProductCardDTO> otherModels = allCards.stream()
+                .filter(c -> c.getProductId() != null && !c.getProductId().equals(product.getId()))
+                .filter(c -> isGamingProduct(c.getProductName()) == isCurrentGaming)
+                .filter(c -> c.getPrice() != null && currentSegment.equals(resolvePriceSegment(c.getPrice())))
+                .toList();
 
-            List<ProductCardDTO> higherModels = otherModels.stream()
-                    .filter(c -> c.getPrice().compareTo(currentPrice) > 0)
-                    .sorted(Comparator.comparing(ProductCardDTO::getPrice))
-                    .limit(2)
-                    .toList();
+        List<ProductCardDTO> higherModels = otherModels.stream()
+                .filter(c -> c.getPrice().compareTo(currentPrice) > 0)
+                .sorted(Comparator.comparing(ProductCardDTO::getPrice))
+                .limit(2)
+                .toList();
 
-            List<ProductCardDTO> lowerModels = otherModels.stream()
+        List<ProductCardDTO> lowerModels = otherModels.stream()
+                .filter(c -> c.getPrice().compareTo(currentPrice) < 0)
+                .sorted(Comparator.comparing(ProductCardDTO::getPrice).reversed())
+                .limit(2)
+                .toList();
+
+        List<ProductCardDTO> combined = new ArrayList<>();
+        if (higherModels.isEmpty()) {
+            combined.addAll(otherModels.stream()
                     .filter(c -> c.getPrice().compareTo(currentPrice) < 0)
                     .sorted(Comparator.comparing(ProductCardDTO::getPrice).reversed())
-                    .limit(2)
-                    .toList();
-
-            List<ProductCardDTO> combined = new ArrayList<>();
-            if (higherModels.isEmpty()) {
-                combined.addAll(otherModels.stream()
-                        .filter(c -> c.getPrice().compareTo(currentPrice) < 0)
-                        .sorted(Comparator.comparing(ProductCardDTO::getPrice).reversed())
-                        .limit(3)
-                        .toList());
-            } else if (lowerModels.isEmpty()) {
-                combined.addAll(otherModels.stream()
-                        .filter(c -> c.getPrice().compareTo(currentPrice) > 0)
-                        .sorted(Comparator.comparing(ProductCardDTO::getPrice))
-                        .limit(3)
-                        .toList());
-            } else {
-                combined.addAll(higherModels);
-                combined.add(lowerModels.get(0));
-            }
-
-            dto.setRecommendedProducts(combined);
+                    .limit(3)
+                    .toList());
+        } else if (lowerModels.isEmpty()) {
+            combined.addAll(otherModels.stream()
+                    .filter(c -> c.getPrice().compareTo(currentPrice) > 0)
+                    .sorted(Comparator.comparing(ProductCardDTO::getPrice))
+                    .limit(3)
+                    .toList());
+        } else {
+            combined.addAll(higherModels);
+            combined.add(lowerModels.get(0));
         }
+
+        dto.setRecommendedProducts(combined);
 
         Map<Long, ProductCardDTO> relatedMap = new LinkedHashMap<>();
         for (ProductCardDTO card : allCards) {
@@ -313,16 +216,14 @@ public class ProductServiceImpl implements ProductService {
                 .toList();
         dto.setHighlightSpecs(highlightSpecs);
 
-        Map<String, List<ProductDetailDTO.SpecItemDTO>> groupedMap = new LinkedHashMap<>();
-        for (ProductSpecification s : specs) {
-            groupedMap
-                    .computeIfAbsent(s.getGroup().getGroupName(), k -> new ArrayList<>())
-                    .add(new ProductDetailDTO.SpecItemDTO(s.getSpecName(), s.getSpecValue()));
-        }
-
-        List<ProductDetailDTO.SpecGroupDTO> specGroups = groupedMap.entrySet().stream()
-                .map(entry -> new ProductDetailDTO.SpecGroupDTO(entry.getKey(), entry.getValue()))
+        List<ProductDetailDTO.SpecItemDTO> allSpecItems = specs.stream()
+                .sorted(Comparator.comparing(ProductSpecification::getDisplayOrder))
+                .map(s -> new ProductDetailDTO.SpecItemDTO(s.getSpecName(), s.getSpecValue()))
                 .toList();
+
+        List<ProductDetailDTO.SpecGroupDTO> specGroups = allSpecItems.isEmpty()
+                ? List.of()
+                : List.of(new ProductDetailDTO.SpecGroupDTO("Thông số kỹ thuật", allSpecItems));
         dto.setSpecGroups(specGroups);
 
         return dto;
@@ -341,15 +242,6 @@ public class ProductServiceImpl implements ProductService {
         int safePage = Math.max(page, 0);
         int safeSize = Math.max(size, 1);
 
-        Sort sortSpec = Sort.by(Sort.Direction.ASC, "pv.id");
-        if ("price_asc".equalsIgnoreCase(sort)) {
-            sortSpec = JpaSort.unsafe(Sort.Direction.ASC, "COALESCE(pv.priceOverride, p.basePrice)");
-        } else if ("price_desc".equalsIgnoreCase(sort)) {
-            sortSpec = JpaSort.unsafe(Sort.Direction.DESC, "COALESCE(pv.priceOverride, p.basePrice)");
-        }
-
-        Pageable pageable = PageRequest.of(safePage, safeSize, sortSpec);
-
         String brandFilter = (brand == null || brand.isBlank() || "ALL".equalsIgnoreCase(brand))
                 ? null
                 : brand.trim();
@@ -358,11 +250,40 @@ public class ProductServiceImpl implements ProductService {
                 : category.trim();
 
         String[] tokens = parseHardwareTokens(keyword);
+        Page<ProductCardDTO> pageResult;
 
-        Page<ProductCardDTO> pageResult = productVariantRepository.searchSmartProductCards(
-                brandFilter, categoryFilter, tokens[0], tokens[1], tokens[2], pageable);
+        if ("price_asc".equalsIgnoreCase(sort) || "price_desc".equalsIgnoreCase(sort)) {
+            Sort priceSort = "price_asc".equalsIgnoreCase(sort)
+                    ? Sort.by(Sort.Direction.ASC, "p.basePrice")
+                    : Sort.by(Sort.Direction.DESC, "p.basePrice");
 
-        attachReviewCounts(pageResult.getContent());
+            Pageable pageable = PageRequest.of(safePage, safeSize, priceSort);
+            pageResult = productRepository.searchSmartProductCards(
+                    brandFilter, categoryFilter, tokens[0], tokens[1], tokens[2], pageable);
+        } else {
+            Sort defaultSort = Sort.by(Sort.Direction.DESC, "p.id");
+            List<ProductCardDTO> allMatching = new ArrayList<>(
+                    productRepository.searchSmartProductCards(
+                            brandFilter, categoryFilter, tokens[0], tokens[1], tokens[2], Pageable.unpaged())
+                            .getContent());
+
+            allMatching.sort(Comparator
+                    .comparing((ProductCardDTO card) -> isAccessoryCard(card) ? 1 : 0)
+                    .thenComparing(card -> card.getProductId() != null ? card.getProductId() : 0L,
+                            Comparator.reverseOrder()));
+
+            int total = allMatching.size();
+            int fromIndex = Math.min(safePage * safeSize, total);
+            int toIndex = Math.min(fromIndex + safeSize, total);
+            List<ProductCardDTO> content = allMatching.subList(fromIndex, toIndex);
+
+            pageResult = new PageImpl<>(
+                    content,
+                    PageRequest.of(safePage, safeSize, defaultSort),
+                    total);
+        }
+
+        attachReviewCountsAndStocks(pageResult.getContent());
         return pageResult;
     }
 
@@ -373,17 +294,45 @@ public class ProductServiceImpl implements ProductService {
             return List.of();
         }
         String[] tokens = parseHardwareTokens(keyword);
-        Pageable pageable = PageRequest.of(0, 6, Sort.by(Sort.Direction.ASC, "pv.id"));
+        Pageable pageable = PageRequest.of(0, 12, Sort.by(Sort.Direction.DESC, "p.id"));
 
-        List<ProductCardDTO> suggestions = productVariantRepository
+        List<ProductCardDTO> suggestions = new ArrayList<>(productRepository
                 .searchSmartProductCards(null, null, tokens[0], tokens[1], tokens[2], pageable)
-                .getContent();
+                .getContent());
 
-        attachReviewCounts(suggestions);
-        return suggestions;
+        suggestions.sort(Comparator
+                .comparing((ProductCardDTO card) -> isAccessoryCard(card) ? 1 : 0)
+                .thenComparing(card -> card.getProductId() != null ? card.getProductId() : 0L,
+                        Comparator.reverseOrder()));
+
+        List<ProductCardDTO> topSix = suggestions.stream().limit(6).toList();
+        attachReviewCountsAndStocks(topSix);
+        return topSix;
     }
 
-    private void attachReviewCounts(List<ProductCardDTO> cards) {
+    private boolean isAccessoryCard(ProductCardDTO card) {
+        if (card == null) {
+            return false;
+        }
+        String combined = ((card.getCategoryName() != null ? card.getCategoryName() : "") + " "
+                + (card.getProductName() != null ? card.getProductName() : ""))
+                .toLowerCase();
+
+        return combined.contains("phụ kiện")
+                || combined.contains("phu kien")
+                || combined.contains("accessory")
+                || combined.contains("chuột")
+                || combined.contains("bàn phím")
+                || combined.contains("tai nghe")
+                || combined.contains("balo")
+                || combined.contains("sạc")
+                || combined.contains("hub")
+                || combined.contains("tản nhiệt")
+                || combined.contains("giá đỡ")
+                || combined.contains("webcam");
+    }
+
+    private void attachReviewCountsAndStocks(List<ProductCardDTO> cards) {
         if (cards == null || cards.isEmpty()) {
             return;
         }
@@ -394,16 +343,17 @@ public class ProductServiceImpl implements ProductService {
                         ProductReviewRepository.ProductReviewCountProjection::getReviewCount,
                         (a, b) -> a));
 
-        Map<Long, Integer> variantStockMap = productVariantRepository.findActiveVariantStocks()
+        Map<Long, Integer> productStockMap = productRepository.findAll()
                 .stream()
+                .filter(p -> p.getId() != null)
                 .collect(Collectors.toMap(
-                        ProductVariantRepository.VariantStockProjection::getVariantId,
-                        ProductVariantRepository.VariantStockProjection::getStockQuantity,
+                        Product::getId,
+                        p -> p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0,
                         (a, b) -> a));
 
         for (ProductCardDTO card : cards) {
             card.setReviewCount(reviewCountMap.getOrDefault(card.getProductId(), 0L));
-            card.setStockQuantity(variantStockMap.getOrDefault(card.getVariantId(), 0));
+            card.setStockQuantity(productStockMap.getOrDefault(card.getProductId(), 0));
         }
     }
 
@@ -427,24 +377,6 @@ public class ProductServiceImpl implements ProductService {
             result[i] = validTokens.get(i);
         }
         return result;
-    }
-
-    private List<String> parseHighlightsJson(String highlightsJson) {
-        if (highlightsJson == null || highlightsJson.isBlank()) {
-            return Collections.emptyList();
-        }
-        String trimmed = highlightsJson.trim();
-        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-            List<String> results = new ArrayList<>();
-            Matcher matcher = Pattern.compile("\"((?:\\\\.|[^\"\\\\])*)\"").matcher(trimmed);
-            while (matcher.find()) {
-                results.add(matcher.group(1).replace("\\\"", "\""));
-            }
-            if (!results.isEmpty()) {
-                return results;
-            }
-        }
-        return List.of(trimmed);
     }
 
     private String resolvePriceSegment(BigDecimal price) {

@@ -7,6 +7,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 
 @Configuration
 @EnableWebSecurity
@@ -18,41 +19,63 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                 AuthenticationSuccessHandler roleBasedSuccessHandler) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
-                        // 1. Cho phép truy cập công khai (Trang chủ, Chi tiết sản phẩm, API tìm kiếm,
-                        // Đăng nhập/Đăng ký, Tài nguyên tĩnh)
+                        // 1. Cho phép truy cập công khai
                         .requestMatchers(
                                 "/",
                                 "/products/**",
+                                "/accessories",
+                                "/accessories/**",
                                 "/api/search-suggestions",
                                 "/login",
                                 "/register",
+                                "/access-denied",
                                 "/css/**",
                                 "/js/**",
                                 "/images/**",
-                                "/.well-known/**")
+                                "/.well-known/**",
+                                "/uploads/**")
                         .permitAll()
 
-                        // 2. Các trang bắt buộc phải đăng nhập
-                        .requestMatchers("/cart/**", "/checkout/**").authenticated()
+                        // 2. Chỉ dành cho ADMIN
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
 
-                        // 3. Các request còn lại
-                        .anyRequest().permitAll())
+                        // 3. Yêu cầu đăng nhập (CUSTOMER, USER hoặc ADMIN)
+                        .requestMatchers("/cart/**", "/checkout/**", "/profile", "/profile/**")
+                        .hasAnyRole("CUSTOMER", "USER", "ADMIN")
+
+                        // 4. Các request còn lại phải đăng nhập
+                        .anyRequest().authenticated())
                 .formLogin(form -> form
                         .loginPage("/login")
                         .loginProcessingUrl("/login")
                         .usernameParameter("email")
-                        .defaultSuccessUrl("/", true)
+                        .successHandler(roleBasedSuccessHandler)
                         .failureUrl("/login?error=true")
                         .permitAll())
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .logoutSuccessUrl("/")
-                        .permitAll());
+                        .permitAll())
+                .exceptionHandling(ex -> ex
+                        .accessDeniedPage("/access-denied"));
 
         return http.build();
     }
 
+    @Bean
+    public AuthenticationSuccessHandler roleBasedSuccessHandler() {
+        return (request, response, authentication) -> {
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+            if (isAdmin) {
+                response.sendRedirect("/admin");
+            } else {
+                response.sendRedirect("/");
+            }
+        };
+    }
 }

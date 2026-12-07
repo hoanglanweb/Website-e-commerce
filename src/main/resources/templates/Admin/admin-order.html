@@ -44,6 +44,10 @@
         <span th:text="${adminSuccess}">Cập nhật đơn hàng thành công</span>
     </div>
 
+    <div th:if="${adminError != null}"
+         class="fixed bottom-5 right-5 z-50 bg-rose-600 text-white px-5 py-3.5 rounded-lg shadow-lg text-sm"
+         th:text="${adminError}"></div>
+
     <!-- Khung thân: Sidebar trái + Nội dung phải -->
     <div class="flex-1 flex min-h-0">
         <aside th:replace="~{Admin/fragments/admin-sidebar :: sidebar('orders')}"></aside>
@@ -57,7 +61,7 @@
                         Danh sách đơn hàng
                     </h1>
                     <p class="text-xs text-zinc-500 mt-1">
-                        Lọc theo trạng thái, tìm kiếm mã đơn / người nhận hoặc cập nhật trạng thái đơn hàng.
+                        Phân tách đơn mới, đơn đang giao và đơn đã giao để dễ xử lý và theo dõi.
                     </p>
                 </div>
 
@@ -79,6 +83,7 @@
                         <option value="PENDING" th:selected="${selectedStatus == 'PENDING'}">Chờ xử lý (PENDING)</option>
                         <option value="CONFIRMED" th:selected="${selectedStatus == 'CONFIRMED'}">Đã xác nhận (CONFIRMED)</option>
                         <option value="SHIPPING" th:selected="${selectedStatus == 'SHIPPING'}">Đang giao (SHIPPING)</option>
+                        <option value="DELIVERED" th:selected="${selectedStatus == 'DELIVERED'}">Đã giao (DELIVERED)</option>
                         <option value="COMPLETED" th:selected="${selectedStatus == 'COMPLETED'}">Hoàn tất (COMPLETED)</option>
                         <option value="CANCELLED" th:selected="${selectedStatus == 'CANCELLED'}">Đã hủy (CANCELLED)</option>
                     </select>
@@ -105,7 +110,7 @@
                 </div>
 
                 <div class="bg-white border border-zinc-200 p-4">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-600">Chờ xử lý</div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-600">Đơn mới / Chờ xử lý</div>
                     <div class="text-2xl font-extrabold text-zinc-950 mt-1 tabular-nums"
                          th:text="${pendingOrders != null ? pendingOrders : 0}">0</div>
                 </div>
@@ -123,83 +128,346 @@
                 </div>
             </div>
 
-            <!-- Bảng danh sách đơn hàng -->
-            <section id="ordersSection" class="bg-white border border-zinc-200 overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead>
-                            <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-600">
-                                <th class="py-3 px-4">Mã đơn</th>
-                                <th class="py-3 px-4">Người nhận</th>
-                                <th class="py-3 px-4">Địa chỉ giao hàng</th>
-                                <th class="py-3 px-4">Tổng tiền</th>
-                                <th class="py-3 px-4">Trạng thái</th>
-                                <th class="py-3 px-4 text-right">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ordersTableBody" class="divide-y divide-zinc-100">
-                            <tr th:each="order : ${orders}"
-                                th:attr="data-status=${order.orderStatus}, data-search=${(order.orderCode != null ? order.orderCode : '') + ' ' + (order.recipientName != null ? order.recipientName : '') + ' ' + (order.recipientPhone != null ? order.recipientPhone : '')}"
-                                class="order-row hover:bg-zinc-50/80">
-                                <td class="py-3.5 px-4 font-bold text-zinc-950 tabular-nums whitespace-nowrap"
-                                    th:text="${order.orderCode != null ? order.orderCode : ('ORD-' + order.id)}">ORD-001</td>
-                                <td class="py-3.5 px-4">
-                                    <div class="font-semibold text-zinc-900" th:text="${order.recipientName}">Nguyễn Văn A</div>
-                                    <div class="text-zinc-500 tabular-nums" th:text="${order.recipientPhone}">0901 234 567</div>
-                                </td>
-                                <td class="py-3.5 px-4 max-w-xs truncate text-zinc-700"
-                                    th:title="${order.shippingAddress}"
-                                    th:text="${order.shippingAddress}">45/2 Nguyễn Huệ, Phường Sài Gòn, TP. Hồ Chí Minh</td>
-                                <td class="py-3.5 px-4 font-bold text-zinc-950 tabular-nums whitespace-nowrap"
-                                    th:text="${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
-                                    18.990.000đ
-                                </td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <form th:if="${order.id != null}"
-                                          th:attr="action=@{/admin/orders/{id}/status(id=${order.id})}"
-                                          method="post"
-                                          class="inline-block">
-                                        <input type="hidden"
-                                                th:if="${_csrf != null}"
-                                                th:name="${_csrf.parameterName}"
-                                                th:value="${_csrf.token}" />
-                                       <select name="orderStatus"
-                                               onchange="this.form.submit()"
-                                               class="h-7 px-2 text-[11px] font-semibold bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
-                                            <option value="PENDING" th:selected="${order.orderStatus != null and order.orderStatus.toString() == 'PENDING'}">Chờ xử lý</option>
-                                            <option value="CONFIRMED" th:selected="${order.orderStatus != null and order.orderStatus.toString() == 'CONFIRMED'}">Đã xác nhận</option>
-                                            <option value="SHIPPING" th:selected="${order.orderStatus != null and order.orderStatus.toString() == 'SHIPPING'}">Đang giao</option>
-                                            <option value="COMPLETED" th:selected="${order.orderStatus != null and order.orderStatus.toString() == 'COMPLETED'}">Hoàn tất</option>
-                                            <option value="CANCELLED" th:selected="${order.orderStatus != null and order.orderStatus.toString() == 'CANCELLED'}">Đã hủy</option>
-                                        </select>
-                                    </form>
-                                    <span th:if="${order.id == null}" class="text-zinc-400 italic">Không có ID</span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                   <button type="button"
-                                        class="view-order-btn px-2.5 py-1 border border-zinc-300 hover:border-zinc-950 font-semibold text-zinc-800 transition-colors"
-                                        onclick="openOrderDetailModal(this)"
-                                        th:attr="data-code=${order.orderCode != null ? order.orderCode : ('ORD-' + order.id)},
-                                                data-recipient=${(order.recipientName != null ? order.recipientName : 'Khách hàng') + (order.recipientPhone != null ? ' (' + order.recipientPhone + ')' : '')},
-                                                data-address=${order.shippingAddress},
-                                                data-status=${order.orderStatus},
-                                                data-total=${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'},
-                                                data-note=${order.note},
-                                                data-items=${orderItemsJsonMap != null and orderItemsJsonMap[order.id] != null ? orderItemsJsonMap[order.id] : '[]'}">
-                                    Chi tiết
-                                </button>
-                                </td>
-                            </tr>
-
-                            <tr th:if="${orders == null or #lists.isEmpty(orders)}">
-                                <td colspan="6" class="py-10 px-4 text-center text-zinc-500">
-                                    Chưa có đơn hàng nào trong cơ sở dữ liệu.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+            <!-- Thanh tìm kiếm nhanh theo mã đơn -->
+            <div class="bg-white border border-zinc-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="orderCodeQuickSearch" class="font-bold uppercase tracking-wider text-zinc-700">
+                        <i class="fa-solid fa-barcode text-blue-600 mr-1"></i>Tìm mã đơn nhanh:
+                    </label>
+                    <input type="text"
+                           id="orderCodeQuickSearch"
+                           placeholder="Nhập mã đơn (VD: ORD-102, DH01...)"
+                           class="h-8 px-3 bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-zinc-950 focus:outline-none w-60 font-mono">
+                    <button type="button"
+                            id="clearOrderCodeBtn"
+                            class="h-8 px-2.5 border border-zinc-300 bg-white hover:border-zinc-950 text-zinc-600 hover:text-zinc-950 font-semibold">
+                        Xóa mã
+                    </button>
                 </div>
-            </section>
+                <div class="text-[11px] text-zinc-500 font-mono" id="quickCodeResultHint"></div>
+            </div>
+
+            <!-- Thanh đổi trạng thái hàng loạt -->
+            <form id="bulkForm" th:action="@{/admin/orders/bulk-status}" method="post"
+                  class="hidden flex-wrap items-center gap-2.5 bg-blue-50 border border-blue-200 px-4 py-3 text-xs">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <span class="font-bold">Đã chọn <span id="bulkCount">0</span> đơn</span>
+                <select id="bulkStatus" name="orderStatus" class="h-8 px-2 font-semibold bg-white border border-zinc-300">
+                    <option value="">-- Chọn trạng thái mới --</option>
+                    <option value="PENDING">Chờ xử lý</option>
+                    <option value="CONFIRMED">Đã xác nhận</option>
+                    <option value="SHIPPING">Đang giao</option>
+                    <option value="DELIVERED">Đã giao</option>
+                    <option value="COMPLETED">Hoàn tất</option>
+                    <option value="CANCELLED">Đã hủy</option>
+                </select>
+                <button type="button" id="bulkApply" disabled
+                        class="h-8 px-4 bg-zinc-950 text-white font-bold uppercase disabled:opacity-40">Áp dụng</button>
+                <button type="button" id="bulkClear" class="h-8 px-3 border border-zinc-300 bg-white font-semibold">Bỏ chọn</button>
+            </form>
+
+            <!-- 3 bảng: 1. Đơn mới, 2. Đang giao, 3. Đã giao / Hoàn tất / Hủy -->
+            <div id="ordersSection" class="space-y-6"
+                 th:with="listNew=${newOrders != null ? newOrders : #lists.emptyList()},
+                          listShipping=${shippingOrdersList != null ? shippingOrdersList : #lists.emptyList()},
+                          listDone=${doneOrders != null ? doneOrders : #lists.emptyList()},
+                          dateMap=${deliveryDateMap != null ? deliveryDateMap : #maps.empty()}">
+
+                <!-- 1. Đơn hàng mới -->
+                <section class="bg-white border border-zinc-200 overflow-hidden order-group-section">
+                    <div class="px-4 py-3 border-b bg-amber-50 border-amber-200 flex items-center justify-between text-xs">
+                        <span class="font-bold uppercase tracking-wider text-amber-900">Đơn hàng mới (Chờ xử lý / Xác nhận)</span>
+                        <span class="font-mono text-[11px] text-zinc-600 group-count-badge"
+                              th:text="${#lists.size(listNew) + ' đơn'}">0 đơn</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-600">
+                                    <th class="py-3 pl-4 w-8"><input type="checkbox" class="group-select-all" aria-label="Chọn tất cả đơn mới"></th>
+                                    <th class="py-3 px-4">Mã đơn</th>
+                                    <th class="py-3 px-4">Người nhận</th>
+                                    <th class="py-3 px-4">Địa chỉ giao hàng</th>
+                                    <th class="py-3 px-4">Ngày giao</th>
+                                    <th class="py-3 px-4">Tổng tiền</th>
+                                    <th class="py-3 px-4">Trạng thái</th>
+                                    <th class="py-3 px-4 text-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-zinc-100">
+                                <tr th:each="order : ${listNew}"
+                                    th:with="ordCode=${order.orderCode != null ? order.orderCode : ('ORD-' + order.id)}"
+                                    th:attr="data-status=${order.orderStatus}, data-order-code=${ordCode}"
+                                    class="order-row hover:bg-zinc-50/80">
+                                    <td class="py-3.5 pl-4 w-8">
+                                        <input type="checkbox" class="order-check" name="ids" form="bulkForm"
+                                               th:if="${order.id != null}" th:value="${order.id}" aria-label="Chọn đơn">
+                                    </td>
+                                    <td class="py-3.5 px-4 font-mono font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${ordCode}">ORD-001</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-semibold text-zinc-900" th:text="${order.recipientName}">Nguyễn Văn A</div>
+                                        <div class="text-zinc-500 tabular-nums" th:text="${order.recipientPhone}">0901 234 567</div>
+                                    </td>
+                                    <td class="py-3.5 px-4 max-w-xs truncate text-zinc-700"
+                                        th:title="${order.shippingAddress}"
+                                        th:text="${order.shippingAddress}">45/2 Nguyễn Huệ, Phường Sài Gòn, TP. Hồ Chí Minh</td>
+                                    <td class="py-3.5 px-4 text-[11px] font-mono text-zinc-600 whitespace-nowrap"
+                                        th:text="${order.id != null and dateMap[order.id] != null ? dateMap[order.id] : '—'}">—</td>
+                                    <td class="py-3.5 px-4 font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
+                                        18.990.000đ
+                                    </td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        <form th:if="${order.id != null}"
+                                              th:attr="action=@{/admin/orders/{id}/status(id=${order.id})}"
+                                              method="post"
+                                              class="inline-block">
+                                            <input type="hidden"
+                                                   th:if="${_csrf != null}"
+                                                   th:name="${_csrf.parameterName}"
+                                                   th:value="${_csrf.token}" />
+                                            <select name="orderStatus"
+                                                    onchange="openStatusConfirmModal(this)"
+                                                    th:with="st=${order.orderStatus != null ? order.orderStatus.toString() : 'PENDING'}"
+                                                    th:attr="data-current-status=${st},
+                                                            data-order-code=${ordCode},
+                                                            data-recipient=${order.recipientName != null ? order.recipientName : 'Khách hàng'}"
+                                                    class="h-7 px-2 text-[11px] font-semibold bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                                                <option value="PENDING" th:selected="${st == 'PENDING'}">Chờ xử lý</option>
+                                                <option th:if="${st == 'PAID'}" value="PAID" selected>Đã thanh toán</option>
+                                                <option value="CONFIRMED" th:selected="${st == 'CONFIRMED'}">Đã xác nhận</option>
+                                                <option value="SHIPPING" th:selected="${st == 'SHIPPING'}">Đang giao</option>
+                                                <option value="DELIVERED" th:selected="${st == 'DELIVERED'}">Đã giao</option>
+                                                <option value="COMPLETED" th:selected="${st == 'COMPLETED'}">Hoàn tất</option>
+                                                <option value="CANCELLED" th:selected="${st == 'CANCELLED'}">Đã hủy</option>
+                                            </select>
+                                        </form>
+                                        <span th:if="${order.id == null}" class="text-zinc-400 italic">Không có ID</span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                        <button type="button"
+                                                class="view-order-btn px-2.5 py-1 border border-zinc-300 hover:border-zinc-950 font-semibold text-zinc-800 transition-colors"
+                                                onclick="openOrderDetailModal(this)"
+                                                th:attr="data-code=${ordCode},
+                                                        data-recipient=${(order.recipientName != null ? order.recipientName : 'Khách hàng') + (order.recipientPhone != null ? ' (' + order.recipientPhone + ')' : '')},
+                                                        data-address=${order.shippingAddress},
+                                                        data-status=${order.orderStatus},
+                                                        data-total=${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'},
+                                                        data-note=${order.note},
+                                                        data-items=${orderItemsJsonMap != null and orderItemsJsonMap[order.id] != null ? orderItemsJsonMap[order.id] : '[]'}">
+                                            Chi tiết
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(listNew)}" class="server-empty-row">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không có đơn hàng mới.</td>
+                                </tr>
+                                <tr class="filter-empty-row hidden">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không tìm thấy mã đơn phù hợp trong mục này.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 2. Đang giao -->
+                <section class="bg-white border border-zinc-200 overflow-hidden order-group-section">
+                    <div class="px-4 py-3 border-b bg-blue-50 border-blue-200 flex items-center justify-between text-xs">
+                        <span class="font-bold uppercase tracking-wider text-blue-900">Đơn hàng đang giao</span>
+                        <span class="font-mono text-[11px] text-zinc-600 group-count-badge"
+                              th:text="${#lists.size(listShipping) + ' đơn'}">0 đơn</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-600">
+                                    <th class="py-3 pl-4 w-8"><input type="checkbox" class="group-select-all" aria-label="Chọn tất cả đang giao"></th>
+                                    <th class="py-3 px-4">Mã đơn</th>
+                                    <th class="py-3 px-4">Người nhận</th>
+                                    <th class="py-3 px-4">Địa chỉ giao hàng</th>
+                                    <th class="py-3 px-4">Ngày giao</th>
+                                    <th class="py-3 px-4">Tổng tiền</th>
+                                    <th class="py-3 px-4">Trạng thái</th>
+                                    <th class="py-3 px-4 text-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-zinc-100">
+                                <tr th:each="order : ${listShipping}"
+                                    th:with="ordCode=${order.orderCode != null ? order.orderCode : ('ORD-' + order.id)}"
+                                    th:attr="data-status=${order.orderStatus}, data-order-code=${ordCode}"
+                                    class="order-row hover:bg-zinc-50/80">
+                                    <td class="py-3.5 pl-4 w-8">
+                                        <input type="checkbox" class="order-check" name="ids" form="bulkForm"
+                                               th:if="${order.id != null}" th:value="${order.id}" aria-label="Chọn đơn">
+                                    </td>
+                                    <td class="py-3.5 px-4 font-mono font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${ordCode}">ORD-001</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-semibold text-zinc-900" th:text="${order.recipientName}">Nguyễn Văn A</div>
+                                        <div class="text-zinc-500 tabular-nums" th:text="${order.recipientPhone}">0901 234 567</div>
+                                    </td>
+                                    <td class="py-3.5 px-4 max-w-xs truncate text-zinc-700"
+                                        th:title="${order.shippingAddress}"
+                                        th:text="${order.shippingAddress}">45/2 Nguyễn Huệ, Phường Sài Gòn, TP. Hồ Chí Minh</td>
+                                    <td class="py-3.5 px-4 text-[11px] font-mono text-zinc-600 whitespace-nowrap"
+                                        th:text="${order.id != null and dateMap[order.id] != null ? dateMap[order.id] : '—'}">—</td>
+                                    <td class="py-3.5 px-4 font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
+                                        18.990.000đ
+                                    </td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        <form th:if="${order.id != null}"
+                                              th:attr="action=@{/admin/orders/{id}/status(id=${order.id})}"
+                                              method="post"
+                                              class="inline-block">
+                                            <input type="hidden"
+                                                   th:if="${_csrf != null}"
+                                                   th:name="${_csrf.parameterName}"
+                                                   th:value="${_csrf.token}" />
+                                            <select name="orderStatus"
+                                                    onchange="openStatusConfirmModal(this)"
+                                                    th:with="st=${order.orderStatus != null ? order.orderStatus.toString() : 'PENDING'}"
+                                                    th:attr="data-current-status=${st},
+                                                            data-order-code=${ordCode},
+                                                            data-recipient=${order.recipientName != null ? order.recipientName : 'Khách hàng'}"
+                                                    class="h-7 px-2 text-[11px] font-semibold bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                                                <option value="PENDING" th:selected="${st == 'PENDING'}">Chờ xử lý</option>
+                                                <option th:if="${st == 'PAID'}" value="PAID" selected>Đã thanh toán</option>
+                                                <option value="CONFIRMED" th:selected="${st == 'CONFIRMED'}">Đã xác nhận</option>
+                                                <option value="SHIPPING" th:selected="${st == 'SHIPPING'}">Đang giao</option>
+                                                <option value="DELIVERED" th:selected="${st == 'DELIVERED'}">Đã giao</option>
+                                                <option value="COMPLETED" th:selected="${st == 'COMPLETED'}">Hoàn tất</option>
+                                                <option value="CANCELLED" th:selected="${st == 'CANCELLED'}">Đã hủy</option>
+                                            </select>
+                                        </form>
+                                        <span th:if="${order.id == null}" class="text-zinc-400 italic">Không có ID</span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                        <button type="button"
+                                                class="view-order-btn px-2.5 py-1 border border-zinc-300 hover:border-zinc-950 font-semibold text-zinc-800 transition-colors"
+                                                onclick="openOrderDetailModal(this)"
+                                                th:attr="data-code=${ordCode},
+                                                        data-recipient=${(order.recipientName != null ? order.recipientName : 'Khách hàng') + (order.recipientPhone != null ? ' (' + order.recipientPhone + ')' : '')},
+                                                        data-address=${order.shippingAddress},
+                                                        data-status=${order.orderStatus},
+                                                        data-total=${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'},
+                                                        data-note=${order.note},
+                                                        data-items=${orderItemsJsonMap != null and orderItemsJsonMap[order.id] != null ? orderItemsJsonMap[order.id] : '[]'}">
+                                            Chi tiết
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(listShipping)}" class="server-empty-row">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không có đơn hàng đang giao.</td>
+                                </tr>
+                                <tr class="filter-empty-row hidden">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không tìm thấy mã đơn phù hợp trong mục này.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 3. Đã giao / Hoàn tất / Đã hủy -->
+                <section class="bg-white border border-zinc-200 overflow-hidden order-group-section">
+                    <div class="px-4 py-3 border-b bg-emerald-50 border-emerald-200 flex items-center justify-between text-xs">
+                        <span class="font-bold uppercase tracking-wider text-emerald-900">Đơn hàng đã giao / Hoàn tất / Đã hủy</span>
+                        <span class="font-mono text-[11px] text-zinc-600 group-count-badge"
+                              th:text="${#lists.size(listDone) + ' đơn'}">0 đơn</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-600">
+                                    <th class="py-3 pl-4 w-8"><input type="checkbox" class="group-select-all" aria-label="Chọn tất cả đã giao"></th>
+                                    <th class="py-3 px-4">Mã đơn</th>
+                                    <th class="py-3 px-4">Người nhận</th>
+                                    <th class="py-3 px-4">Địa chỉ giao hàng</th>
+                                    <th class="py-3 px-4">Ngày giao</th>
+                                    <th class="py-3 px-4">Tổng tiền</th>
+                                    <th class="py-3 px-4">Trạng thái</th>
+                                    <th class="py-3 px-4 text-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-zinc-100">
+                                <tr th:each="order : ${listDone}"
+                                    th:with="ordCode=${order.orderCode != null ? order.orderCode : ('ORD-' + order.id)}"
+                                    th:attr="data-status=${order.orderStatus}, data-order-code=${ordCode}"
+                                    class="order-row hover:bg-zinc-50/80">
+                                    <td class="py-3.5 pl-4 w-8">
+                                        <input type="checkbox" class="order-check" name="ids" form="bulkForm"
+                                               th:if="${order.id != null}" th:value="${order.id}" aria-label="Chọn đơn">
+                                    </td>
+                                    <td class="py-3.5 px-4 font-mono font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${ordCode}">ORD-001</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-semibold text-zinc-900" th:text="${order.recipientName}">Nguyễn Văn A</div>
+                                        <div class="text-zinc-500 tabular-nums" th:text="${order.recipientPhone}">0901 234 567</div>
+                                    </td>
+                                    <td class="py-3.5 px-4 max-w-xs truncate text-zinc-700"
+                                        th:title="${order.shippingAddress}"
+                                        th:text="${order.shippingAddress}">45/2 Nguyễn Huệ, Phường Sài Gòn, TP. Hồ Chí Minh</td>
+                                    <td class="py-3.5 px-4 text-[11px] font-mono text-zinc-600 whitespace-nowrap"
+                                        th:text="${order.id != null and dateMap[order.id] != null ? dateMap[order.id] : '—'}">—</td>
+                                    <td class="py-3.5 px-4 font-bold text-zinc-950 tabular-nums whitespace-nowrap"
+                                        th:text="${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
+                                        18.990.000đ
+                                    </td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        <form th:if="${order.id != null}"
+                                              th:attr="action=@{/admin/orders/{id}/status(id=${order.id})}"
+                                              method="post"
+                                              class="inline-block">
+                                            <input type="hidden"
+                                                   th:if="${_csrf != null}"
+                                                   th:name="${_csrf.parameterName}"
+                                                   th:value="${_csrf.token}" />
+                                            <select name="orderStatus"
+                                                    onchange="openStatusConfirmModal(this)"
+                                                    th:with="st=${order.orderStatus != null ? order.orderStatus.toString() : 'PENDING'}"
+                                                    th:attr="data-current-status=${st},
+                                                            data-order-code=${ordCode},
+                                                            data-recipient=${order.recipientName != null ? order.recipientName : 'Khách hàng'}"
+                                                    class="h-7 px-2 text-[11px] font-semibold bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                                                <option value="PENDING" th:selected="${st == 'PENDING'}">Chờ xử lý</option>
+                                                <option th:if="${st == 'PAID'}" value="PAID" selected>Đã thanh toán</option>
+                                                <option value="CONFIRMED" th:selected="${st == 'CONFIRMED'}">Đã xác nhận</option>
+                                                <option value="SHIPPING" th:selected="${st == 'SHIPPING'}">Đang giao</option>
+                                                <option value="DELIVERED" th:selected="${st == 'DELIVERED'}">Đã giao</option>
+                                                <option value="COMPLETED" th:selected="${st == 'COMPLETED'}">Hoàn tất</option>
+                                                <option value="CANCELLED" th:selected="${st == 'CANCELLED'}">Đã hủy</option>
+                                            </select>
+                                        </form>
+                                        <span th:if="${order.id == null}" class="text-zinc-400 italic">Không có ID</span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                        <button type="button"
+                                                class="view-order-btn px-2.5 py-1 border border-zinc-300 hover:border-zinc-950 font-semibold text-zinc-800 transition-colors"
+                                                onclick="openOrderDetailModal(this)"
+                                                th:attr="data-code=${ordCode},
+                                                        data-recipient=${(order.recipientName != null ? order.recipientName : 'Khách hàng') + (order.recipientPhone != null ? ' (' + order.recipientPhone + ')' : '')},
+                                                        data-address=${order.shippingAddress},
+                                                        data-status=${order.orderStatus},
+                                                        data-total=${order.totalAmount != null ? #numbers.formatDecimal(order.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'},
+                                                        data-note=${order.note},
+                                                        data-items=${orderItemsJsonMap != null and orderItemsJsonMap[order.id] != null ? orderItemsJsonMap[order.id] : '[]'}">
+                                            Chi tiết
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(listDone)}" class="server-empty-row">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không có đơn hàng đã giao / hoàn tất / hủy.</td>
+                                </tr>
+                                <tr class="filter-empty-row hidden">
+                                    <td colspan="8" class="py-8 px-4 text-center text-zinc-500">Không tìm thấy mã đơn phù hợp trong mục này.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+            </div>
         </main>
     </div>
 
@@ -249,6 +517,66 @@
         </div>
     </div>
 
+    <!-- Modal xác nhận thay đổi trạng thái đơn hàng -->
+    <div id="statusConfirmModal"
+        class="hidden fixed inset-0 z-50 bg-zinc-950/60 flex items-center justify-center p-4">
+        <div class="bg-white border border-zinc-200 max-w-md w-full p-6 space-y-4 text-xs shadow-xl">
+            <div class="flex items-center justify-between border-b border-zinc-200 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 bg-amber-50 border border-amber-200 text-amber-600 inline-flex items-center justify-center">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </span>
+                    <h2 class="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+                        Xác nhận đổi trạng thái
+                    </h2>
+                </div>
+                <button type="button"
+                        onclick="cancelStatusChange()"
+                        class="text-zinc-400 hover:text-zinc-950 p-1 transition-colors">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-zinc-700">
+                <p>
+                    Bạn có chắc muốn cập nhật trạng thái cho đơn hàng
+                    <strong id="statusModalOrderCode" class="font-mono text-zinc-950"></strong>
+                    (<span id="statusModalRecipient" class="font-semibold text-zinc-900"></span>)?
+                </p>
+
+                <div class="bg-zinc-50 border border-zinc-200 p-3 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Hiện tại</div>
+                        <div id="statusModalOldLabel" class="font-bold text-zinc-700 mt-0.5"></div>
+                    </div>
+                    <i class="fa-solid fa-arrow-right text-zinc-400"></i>
+                    <div class="text-right">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600">Mới</div>
+                        <div id="statusModalNewLabel" class="font-extrabold text-blue-600 mt-0.5"></div>
+                    </div>
+                </div>
+
+                <p id="statusModalCancelWarn"
+                   class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 text-[11px] font-semibold">
+                    Lưu ý: Chuyển sang "Đã hủy" sẽ hủy (các) đơn đang chọn.
+                </p>
+            </div>
+
+            <div class="pt-3 border-t border-zinc-200 flex items-center justify-end gap-2">
+                <button type="button"
+                        onclick="cancelStatusChange()"
+                        class="h-9 px-4 border border-zinc-300 bg-white hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-700 transition-colors">
+                    Hủy bỏ
+                </button>
+                <button type="button"
+                        onclick="confirmStatusChange()"
+                        class="h-9 px-4 bg-zinc-950 hover:bg-blue-600 text-white font-bold uppercase tracking-wider transition-colors">
+                    Xác nhận cập nhật
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const FALLBACK_PRODUCT_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='64' viewBox='0 0 80 64'%3E%3Crect width='80' height='64' fill='%23f4f4f5'/%3E%3Ctext x='40' y='35' font-size='10' text-anchor='middle' fill='%2371717a' font-family='sans-serif'%3ENo Image%3C/text%3E%3C/svg%3E";
 
@@ -258,7 +586,7 @@
             return Math.round(num).toLocaleString('vi-VN') + 'đ';
         }
 
-       function escapeHtml(text) {
+        function escapeHtml(text) {
             if (text == null) return '';
             return String(text)
                 .replace(/&/g, '\u0026amp;')
@@ -267,7 +595,6 @@
                 .replace(/"/g, '\u0026quot;')
                 .replace(/'/g, '\u0026#39;');
         }
-    
 
         function renderOrderItems(items) {
             const container = document.getElementById('modalOrderItems');
@@ -381,16 +708,209 @@
         }
 
         document.addEventListener('click', (e) => {
-            const modal = document.getElementById('orderDetailModal');
-            if (modal && e.target === modal) {
+            const detailModal = document.getElementById('orderDetailModal');
+            if (detailModal && e.target === detailModal) {
                 closeOrderDetailModal();
+            }
+            const statusModal = document.getElementById('statusConfirmModal');
+            if (statusModal && e.target === statusModal) {
+                cancelStatusChange();
             }
         });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeOrderDetailModal();
+                cancelStatusChange();
             }
+        });
+
+        const ORDER_STATUS_LABELS = {
+            PENDING: 'Chờ xử lý',
+            CONFIRMED: 'Đã xác nhận',
+            SHIPPING: 'Đang giao',
+            DELIVERED: 'Đã giao',
+            COMPLETED: 'Hoàn tất',
+            CANCELLED: 'Đã hủy',
+            PAID: 'Đã thanh toán'
+        };
+
+        let pendingStatusSelect = null;
+        let pendingBulk = false;
+
+        function openStatusConfirmModal(selectEl) {
+            const modal = document.getElementById('statusConfirmModal');
+            if (!modal || !selectEl) return;
+
+            const oldStatus = selectEl.getAttribute('data-current-status') || 'PENDING';
+            const newStatus = selectEl.value;
+
+            if (oldStatus === newStatus) return;
+
+            pendingStatusSelect = selectEl;
+
+            document.getElementById('statusModalOrderCode').textContent =
+                selectEl.getAttribute('data-order-code') || '';
+            document.getElementById('statusModalRecipient').textContent =
+                selectEl.getAttribute('data-recipient') || 'Khách hàng';
+            document.getElementById('statusModalOldLabel').textContent =
+                ORDER_STATUS_LABELS[oldStatus] || oldStatus;
+            document.getElementById('statusModalNewLabel').textContent =
+                ORDER_STATUS_LABELS[newStatus] || newStatus;
+
+            const warnEl = document.getElementById('statusModalCancelWarn');
+            if (warnEl) {
+                warnEl.classList.toggle('hidden', newStatus !== 'CANCELLED');
+            }
+
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function cancelStatusChange() {
+            const modal = document.getElementById('statusConfirmModal');
+            pendingBulk = false;
+            if (pendingStatusSelect) {
+                const oldStatus = pendingStatusSelect.getAttribute('data-current-status') || 'PENDING';
+                pendingStatusSelect.value = oldStatus;
+                pendingStatusSelect = null;
+            }
+            if (modal) {
+                modal.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
+            }
+        }
+
+        function confirmStatusChange() {
+            if (pendingBulk) {
+                pendingBulk = false;
+                document.getElementById('bulkForm').submit();
+                return;
+            }
+            if (!pendingStatusSelect || !pendingStatusSelect.form) return;
+            const form = pendingStatusSelect.form;
+            pendingStatusSelect = null;
+            form.submit();
+        }
+
+        const orderCodeQuickSearch = document.getElementById('orderCodeQuickSearch');
+        const clearOrderCodeBtn = document.getElementById('clearOrderCodeBtn');
+        const quickCodeResultHint = document.getElementById('quickCodeResultHint');
+
+        function applyOrderCodeFilter() {
+            const q = (orderCodeQuickSearch ? orderCodeQuickSearch.value : '').trim().toLowerCase();
+            let totalMatched = 0;
+
+            document.querySelectorAll('.order-group-section').forEach(sec => {
+                const rows = [...sec.querySelectorAll('tbody tr.order-row')];
+                const filterEmptyRow = sec.querySelector('tbody tr.filter-empty-row');
+                const badge = sec.querySelector('.group-count-badge');
+
+                let matchedInGroup = 0;
+                rows.forEach(row => {
+                    const code = (row.getAttribute('data-order-code') || '').toLowerCase();
+                    const isMatch = q === '' || code.includes(q);
+                    row.classList.toggle('hidden', !isMatch);
+                    if (!isMatch) {
+                        const cb = row.querySelector('.order-check');
+                        if (cb) cb.checked = false;
+                    } else {
+                        matchedInGroup++;
+                    }
+                });
+
+                totalMatched += matchedInGroup;
+
+                if (badge) {
+                    badge.textContent = matchedInGroup + ' đơn';
+                }
+
+                if (filterEmptyRow) {
+                    const hasServerRows = rows.length > 0;
+                    filterEmptyRow.classList.toggle('hidden', !(hasServerRows && q !== '' && matchedInGroup === 0));
+                }
+            });
+
+            if (quickCodeResultHint) {
+                quickCodeResultHint.textContent = q === '' ? '' : ('Khớp ' + totalMatched + ' mã đơn');
+            }
+            refreshBulkBar();
+        }
+
+        if (orderCodeQuickSearch) {
+            orderCodeQuickSearch.addEventListener('input', applyOrderCodeFilter);
+        }
+        if (clearOrderCodeBtn && orderCodeQuickSearch) {
+            clearOrderCodeBtn.addEventListener('click', () => {
+                orderCodeQuickSearch.value = '';
+                applyOrderCodeFilter();
+                orderCodeQuickSearch.focus();
+            });
+        }
+
+        const bulkForm = document.getElementById('bulkForm');
+        const bulkStatus = document.getElementById('bulkStatus');
+        const bulkApply = document.getElementById('bulkApply');
+        const groupSelectAlls = [...document.querySelectorAll('.group-select-all')];
+        const orderChecks = [...document.querySelectorAll('.order-check')];
+
+        function selectedCount() {
+            return orderChecks.filter(c => c.checked && !c.closest('tr.order-row')?.classList.contains('hidden')).length;
+        }
+
+        function refreshBulkBar() {
+            const n = selectedCount();
+            document.getElementById('bulkCount').textContent = n;
+            bulkForm.classList.toggle('hidden', n === 0);
+            bulkForm.classList.toggle('flex', n > 0);
+            bulkApply.disabled = n === 0 || !bulkStatus.value;
+
+            groupSelectAlls.forEach(gAll => {
+                const table = gAll.closest('table');
+                const visibleChecks = table
+                    ? [...table.querySelectorAll('tr.order-row:not(.hidden) .order-check')]
+                    : [];
+                const checkedInGroup = visibleChecks.filter(c => c.checked).length;
+                gAll.checked = visibleChecks.length > 0 && checkedInGroup === visibleChecks.length;
+                gAll.indeterminate = checkedInGroup > 0 && checkedInGroup < visibleChecks.length;
+            });
+        }
+
+        groupSelectAlls.forEach(gAll => {
+            gAll.addEventListener('change', () => {
+                const table = gAll.closest('table');
+                const visibleChecks = table
+                    ? [...table.querySelectorAll('tr.order-row:not(.hidden) .order-check')]
+                    : [];
+                visibleChecks.forEach(c => c.checked = gAll.checked);
+                refreshBulkBar();
+            });
+        });
+
+        orderChecks.forEach(c => c.addEventListener('change', refreshBulkBar));
+        bulkStatus.addEventListener('change', refreshBulkBar);
+
+        document.getElementById('bulkClear').addEventListener('click', () => {
+            orderChecks.forEach(c => c.checked = false);
+            bulkStatus.value = '';
+            refreshBulkBar();
+        });
+
+        bulkApply.addEventListener('click', () => {
+            const label = ORDER_STATUS_LABELS[bulkStatus.value];
+            pendingBulk = true;
+            document.getElementById('statusModalOrderCode').textContent = 'đã chọn';
+            document.getElementById('statusModalRecipient').textContent = selectedCount() + ' đơn';
+            document.getElementById('statusModalOldLabel').textContent = selectedCount() + ' đơn đã chọn';
+            document.getElementById('statusModalNewLabel').textContent = label;
+            document.getElementById('statusModalCancelWarn').classList.toggle('hidden', bulkStatus.value !== 'CANCELLED');
+            document.getElementById('statusConfirmModal').classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        });
+
+        window.addEventListener('pageshow', () => {
+            applyOrderCodeFilter();
+            refreshBulkBar();
         });
     </script>
 </body>

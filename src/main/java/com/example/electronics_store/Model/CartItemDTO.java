@@ -47,7 +47,6 @@ public class CartItemDTO {
         return BigDecimal.ZERO;
     }
 
-    // Getters & Setters
     public Long getItemId() { return itemId; }
     public Long getVariantId() { return variantId; }
     public Long getProductId() { return productId; }

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <title th:text="${accessory.productName != null ? accessory.productName + ' | Phụ kiện Electronics Store' : 'Chi tiết phụ kiện'}">Chi tiết phụ kiện</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-zinc-50 text-zinc-950 antialiased">
+
+    <header th:replace="~{/fragments/header :: header()}"></header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
+          th:with="stockQty=${accessory.stockQuantity != null ? accessory.stockQuantity : 0},
+                   outOfStock=${stockQty le 0},
+                   mainImgSrc='/uploads/img/H1M-014VN.webp'">
+
+        <!-- Breadcrumb -->
+        <nav class="flex flex-wrap items-center gap-2 text-xs text-zinc-500 mb-6">
+            <a th:href="@{/}" class="hover:text-zinc-950">Trang chủ</a>
+            <span>/</span>
+            <a th:href="@{/accessories}" class="hover:text-zinc-950">Phụ kiện</a>
+            <span>/</span>
+            <span th:if="${accessory.productCode != null and !#strings.isEmpty(accessory.productCode)}"
+                  th:text="${accessory.productCode}"
+                  class="text-zinc-950 font-semibold font-mono">ACC-001</span>
+            <span th:if="${accessory.productCode != null and !#strings.isEmpty(accessory.productCode)}">/</span>
+            <span th:text="${accessory.productName}" class="text-zinc-700 font-medium line-clamp-1">Tên phụ kiện</span>
+        </nav>
+
+        <!-- Khung chi tiết 2 cột -->
+        <div class="bg-white border border-zinc-200 p-6 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
+
+            <!-- Cột trái: Ảnh phụ kiện (6 cột) -->
+            <div class="lg:col-span-6">
+                <div class="relative aspect-[4/3] bg-zinc-100 border border-zinc-200 p-6 flex items-center justify-center overflow-hidden">
+                    <img th:src="@{${mainImgSrc}}"
+                         th:alt="${accessory.productName}"
+                         onerror="this.onerror=null; this.src='/uploads/img/default.webp';"
+                         class="w-full h-full object-contain">
+                </div>
+            </div>
+
+            <!-- Cột phải: Thông tin & Nút Giỏ hàng (6 cột) -->
+            <div class="lg:col-span-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-zinc-950 text-white text-[10px] font-bold px-2.5 py-1 uppercase tracking-[0.15em]">
+                                PHỤ KIỆN
+                            </span>
+                            <span th:if="${accessory.productCode != null and !#strings.isEmpty(accessory.productCode)}"
+                                  th:text="${accessory.productCode}"
+                                  class="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2.5 py-1 uppercase font-mono">
+                                ACC-001
+                            </span>
+                        </div>
+                        <span th:if="${accessory.productCode != null and !#strings.isEmpty(accessory.productCode)}"
+                              class="text-xs text-zinc-500 font-mono">
+                            Mã: <strong th:text="${accessory.productCode}" class="text-zinc-800">ACC-001</strong>
+                        </span>
+                    </div>
+
+                    <h1 th:text="${accessory.productName}"
+                        class="text-2xl lg:text-3xl font-bold tracking-tight text-zinc-950 leading-snug mt-2">
+                        Tên phụ kiện
+                    </h1>
+
+                    <!-- Giá bán -->
+                    <div class="mt-5 pb-5 border-b border-zinc-200 flex items-baseline gap-3">
+                        <span class="text-3xl font-extrabold text-blue-600 tabular-nums tracking-tight"
+                              th:text="${accessory.basePrice != null ? #numbers.formatDecimal(accessory.basePrice, 0, 'POINT', 0, 'COMMA') + '₫' : 'Liên hệ'}">
+                            690.000₫
+                        </span>
+                    </div>
+
+                    <!-- Trạng thái & Tồn kho -->
+                    <div class="mt-4 mb-5 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs">
+                            <span th:unless="${outOfStock}"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                <span>Còn hàng</span>
+                            </span>
+                            <span th:if="${outOfStock}"
+                                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                <span>Hết hàng</span>
+                            </span>
+                        </div>
+                        <div class="text-xs text-zinc-600 tabular-nums">
+                            Tồn kho: <strong class="font-mono text-zinc-950" th:text="${stockQty}">0</strong> sản phẩm
+                        </div>
+                    </div>
+
+                    <!-- Cấu hình / Tương thích -->
+                    <div th:if="${accessory.configurationSummary != null and !#strings.isEmpty(accessory.configurationSummary)}"
+                         class="bg-zinc-50 border border-zinc-200 p-3.5 mb-6 text-xs text-zinc-700">
+                        <span class="font-bold text-zinc-900 uppercase tracking-wider block mb-1">
+                            <i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Cấu hình & Tương thích
+                        </span>
+                        <span th:text="${accessory.configurationSummary}">Chuột / Windows, macOS, Wireless 2.4GHz</span>
+                    </div>
+
+                    <!-- Chọn số lượng & Thêm vào giỏ hàng -->
+                    <div class="pt-4 border-t border-zinc-200">
+                        <th:block th:unless="${outOfStock}">
+                            <form th:if="${currentUserFullName != null}"
+                                  th:action="@{/cart/add-accessory}" method="post"
+                                  class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                                <input type="hidden" name="accessoryId" th:value="${accessory.id}">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+                                <div class="inline-flex items-center border border-zinc-300 h-12 w-fit bg-white">
+                                    <button type="button" onclick="stepQty(-1)"
+                                            class="w-10 h-full text-zinc-700 hover:bg-zinc-100 font-bold">-</button>
+                                    <input id="accQtyInput" type="number" name="quantity" value="1" min="1"
+                                           th:max="${stockQty}"
+                                           class="w-12 h-full text-center text-sm font-bold tabular-nums focus:outline-none">
+                                    <button type="button" onclick="stepQty(1)"
+                                            class="w-10 h-full text-zinc-700 hover:bg-zinc-100 font-bold">+</button>
+                                </div>
+
+                                <button type="submit"
+                                        class="flex-1 h-12 px-6 bg-zinc-950 hover:bg-blue-600 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2">
+                                    <i class="fa-solid fa-cart-plus"></i>
+                                    <span>Thêm vào giỏ hàng</span>
+                                </button>
+                            </form>
+
+                            <button th:if="${currentUserFullName == null}"
+                                    type="button"
+                                    onclick="openLoginRequiredModal()"
+                                    class="w-full h-12 px-6 bg-zinc-950 hover:bg-blue-600 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-cart-plus"></i>
+                                <span>Thêm vào giỏ hàng</span>
+                            </button>
+                        </th:block>
+
+                        <button th:if="${outOfStock}" type="button" disabled
+                                class="w-full h-12 px-6 bg-zinc-200 text-zinc-500 border border-zinc-300 text-sm font-semibold cursor-not-allowed">
+                            Tạm hết hàng
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mô tả chi tiết phụ kiện -->
+        <section th:if="${accessory.description != null and !#strings.isEmpty(accessory.description)}"
+                 class="mt-8 bg-white border border-zinc-200 p-6 lg:p-10">
+            <h2 class="text-lg font-bold text-zinc-950 pb-3 border-b border-zinc-200 mb-4">
+                Mô tả chi tiết sản phẩm
+            </h2>
+            <div th:utext="${accessory.description}"
+                 class="text-sm text-zinc-700 leading-relaxed whitespace-pre-line">
+            </div>
+        </section>
+
+        <!-- Phụ kiện liên quan -->
+        <section th:if="${relatedAccessories != null and !#lists.isEmpty(relatedAccessories)}"
+                 class="mt-10">
+            <h2 class="text-lg font-bold text-zinc-950 mb-4">Phụ kiện liên quan</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <a th:each="rel : ${relatedAccessories}"
+                   th:href="@{/accessory-detail/{id}(id=${rel.id})}"
+                   class="bg-white border border-zinc-200 hover:border-zinc-950 p-4 flex flex-col justify-between transition-colors">
+                    <div>
+                        <div class="aspect-[4/3] bg-zinc-100 p-3 flex items-center justify-center mb-3">
+                            <img th:src="@{/uploads/img/H1M-014VN.webp}"
+                                 th:alt="${rel.productName}"
+                                 onerror="this.onerror=null; this.src='/uploads/img/default.webp';"
+                                 class="w-full h-full object-contain">
+                        </div>
+                        <p class="text-[11px] font-bold uppercase text-blue-600"
+                           th:text="${rel.productCode != null ? rel.productCode : 'Phụ kiện'}">Mã</p>
+                        <h3 class="text-sm font-bold text-zinc-900 line-clamp-2 mt-1"
+                            th:text="${rel.productName}">Tên</h3>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-zinc-100 text-sm font-extrabold text-blue-600 tabular-nums"
+                         th:text="${rel.basePrice != null ? #numbers.formatDecimal(rel.basePrice, 0, 'POINT', 0, 'COMMA') + '₫' : 'Liên hệ'}">
+                        690.000₫
+                    </div>
+                </a>
+            </div>
+        </section>
+    </main>
+
+    <!-- ================= FOOTER SECTION ================= -->
+    <footer class="bg-zinc-950 text-zinc-400 mt-24">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 mb-14">
+                <div class="lg:col-span-5 lg:pr-12">
+                    <div class="flex items-center gap-2.5 mb-5">
+                        <div class="w-8 h-8 bg-blue-600 flex items-center justify-center text-white text-sm">
+                            <i class="fa-solid fa-laptop"></i>
+                        </div>
+                        <span class="text-[17px] font-extrabold tracking-tight text-white">Electronics</span>
+                    </div>
+                    <p class="text-sm text-zinc-400 leading-relaxed max-w-sm text-pretty">Hệ thống bán lẻ laptop chính hãng hàng đầu Việt Nam chuyên cung cấp các dòng máy Gaming, Văn phòng và Đồ họa cao cấp.</p>
+                </div>
+                <div class="lg:col-span-2">
+                    <h4 class="text-zinc-500 font-semibold mb-5 text-[11px] uppercase tracking-[0.18em]">Danh mục sản phẩm</h4>
+                    <ul class="space-y-3 text-sm text-zinc-300">
+                        <li><a href="#" class="hover:text-white transition-colors">Laptop Gaming</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Laptop Văn phòng</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Laptop Đồ họa</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Phụ kiện Laptop</a></li>
+                    </ul>
+                </div>
+                <div class="lg:col-span-2">
+                    <h4 class="text-zinc-500 font-semibold mb-5 text-[11px] uppercase tracking-[0.18em]">Hỗ trợ khách hàng</h4>
+                    <ul class="space-y-3 text-sm text-zinc-300">
+                        <li><a href="#" class="hover:text-white transition-colors">Chính sách bảo hành</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Hướng dẫn trả góp</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Chính sách đổi trả</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">Trung tâm bảo dưỡng</a></li>
+                    </ul>
+                </div>
+                <div class="lg:col-span-3">
+                    <h4 class="text-zinc-500 font-semibold mb-5 text-[11px] uppercase tracking-[0.18em]">Liên hệ</h4>
+                    <p class="text-sm text-zinc-300 mb-3 flex gap-3"><i class="fa-solid fa-location-dot mt-1 w-3 text-blue-500"></i> 123 Đường Công Nghệ, Quận 1, TP.HCM</p>
+                    <p class="text-sm text-zinc-300 mb-3 flex gap-3 tabular-nums"><i class="fa-solid fa-phone mt-1 w-3 text-blue-500"></i> 1900 6789</p>
+                    <p class="text-sm text-zinc-300 flex gap-3"><i class="fa-solid fa-envelope mt-1 w-3 text-blue-500"></i> support@Electronics.vn</p>
+                </div>
+            </div>
+            <div class="border-t border-zinc-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
+                <p>© 2026 Electronics. All rights reserved.</p>
+                <div class="flex flex-wrap justify-center gap-x-6 gap-y-2">
+                    <a href="#" class="hover:text-white transition-colors">Quy chế hoạt động</a>
+                    <a href="#" class="hover:text-white transition-colors">Chính sách bảo mật</a>
+                    <a href="#" class="hover:text-white transition-colors">Điều khoản dịch vụ</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Modal hỏi đăng nhập -->
+    <div id="loginRequiredModal"
+         onclick="if(event.target === this) closeLoginRequiredModal()"
+         class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-zinc-200 max-w-md w-full p-6 sm:p-7 shadow-xl text-center relative">
+            <button type="button" onclick="closeLoginRequiredModal()"
+                    class="absolute top-4 right-4 text-zinc-400 hover:text-zinc-950 p-1">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+            <div class="w-14 h-14 bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-user-lock"></i>
+            </div>
+            <h3 class="text-lg font-bold text-zinc-950">Bạn chưa đăng nhập</h3>
+            <p class="text-sm text-zinc-600 mt-2">
+                Vui lòng đăng nhập tài khoản để thêm phụ kiện vào giỏ hàng.
+            </p>
+            <div class="mt-6 flex flex-col sm:flex-row gap-3">
+                <a th:href="@{/login}"
+                   class="flex-1 h-11 bg-zinc-950 hover:bg-blue-600 text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> Đăng nhập ngay
+                </a>
+                <a th:href="@{/register}"
+                   class="flex-1 h-11 border border-zinc-300 hover:border-zinc-950 text-zinc-900 text-xs font-bold uppercase tracking-wider flex items-center justify-center">
+                    Đăng ký tài khoản
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function stepQty(delta) {
+            const input = document.getElementById('accQtyInput');
+            if (!input) return;
+            const min = parseInt(input.min || '1', 10);
+            const max = parseInt(input.max || '999', 10);
+            const next = Math.min(max, Math.max(min, (parseInt(input.value || '1', 10) || 1) + delta));
+            input.value = next;
+        }
+        function openLoginRequiredModal() {
+            document.getElementById('loginRequiredModal')?.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+        function closeLoginRequiredModal() {
+            document.getElementById('loginRequiredModal')?.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeLoginRequiredModal();
+        });
+    </script>
+</body>
+</html>

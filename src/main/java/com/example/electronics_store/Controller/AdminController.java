@@ -2,17 +2,20 @@ package com.example.electronics_store.Controller;
 
 import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.electronics_store.Model.Accessory;
@@ -31,27 +35,24 @@ import com.example.electronics_store.Model.Order;
 import com.example.electronics_store.Model.OrderItem;
 import com.example.electronics_store.Model.Product;
 import com.example.electronics_store.Model.ProductActivityDTO;
-import com.example.electronics_store.Model.ProductDescription;
-import com.example.electronics_store.Model.ProductDescriptionSection;
+import com.example.electronics_store.Model.ProductDetailDTO;
 import com.example.electronics_store.Model.ProductImage;
 import com.example.electronics_store.Model.ProductSpecification;
-import com.example.electronics_store.Model.ProductVariant;
-import com.example.electronics_store.Model.SpecificationGroup;
+import com.example.electronics_store.Model.StockImport;
 import com.example.electronics_store.Model.User;
-import com.example.electronics_store.Model.VariantImage;
+import com.example.electronics_store.Model.Voucher;
+import com.example.electronics_store.Repository.AccessoryRepository;
 import com.example.electronics_store.Repository.BrandRepository;
 import com.example.electronics_store.Repository.CategoryRepository;
 import com.example.electronics_store.Repository.OrderRepository;
-import com.example.electronics_store.Repository.ProductDescriptionRepository;
-import com.example.electronics_store.Repository.ProductDescriptionSectionRepository;
 import com.example.electronics_store.Repository.ProductImageRepository;
 import com.example.electronics_store.Repository.ProductRepository;
 import com.example.electronics_store.Repository.ProductSpecificationRepository;
-import com.example.electronics_store.Repository.ProductVariantRepository;
-import com.example.electronics_store.Repository.SpecificationGroupRepository;
+import com.example.electronics_store.Repository.StockImportRepository;
 import com.example.electronics_store.Repository.UserRepository;
-import com.example.electronics_store.Repository.VariantImageRepository;
-import com.example.electronics_store.Repository.AccessoryRepository;
+import com.example.electronics_store.Service.OrderInventoryService;
+import com.example.electronics_store.Service.RevenueExportService;
+import com.example.electronics_store.Repository.VoucherRepository;
 
 @Controller
 @RequestMapping({ "/admin", "/Admin/admin" })
@@ -61,80 +62,187 @@ public class AdminController {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
-    private final ProductVariantRepository productVariantRepository;
-    private final SpecificationGroupRepository specificationGroupRepository;
     private final ProductSpecificationRepository productSpecificationRepository;
-    private final ProductDescriptionRepository productDescriptionRepository;
-    private final ProductDescriptionSectionRepository productDescriptionSectionRepository;
     private final ProductImageRepository productImageRepository;
-    private final VariantImageRepository variantImageRepository;
     private final UserRepository userRepository;
+    private final RevenueExportService revenueExportService;
+    private final StockImportRepository stockImportRepository;
+    private final OrderInventoryService orderInventoryService;
     private final AccessoryRepository accessoryRepository;
-
+    private final VoucherRepository voucherRepository;
     public AdminController(
             OrderRepository orderRepository,
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             BrandRepository brandRepository,
-            ProductVariantRepository productVariantRepository,
-            SpecificationGroupRepository specificationGroupRepository,
             ProductSpecificationRepository productSpecificationRepository,
-            ProductDescriptionRepository productDescriptionRepository,
-            ProductDescriptionSectionRepository productDescriptionSectionRepository,
             ProductImageRepository productImageRepository,
-            VariantImageRepository variantImageRepository,
             UserRepository userRepository,
-            AccessoryRepository accessoryRepository) {
+            RevenueExportService revenueExportService,
+            StockImportRepository stockImportRepository,
+            OrderInventoryService orderInventoryService,
+            AccessoryRepository accessoryRepository,
+            VoucherRepository voucherRepository) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
-        this.productVariantRepository = productVariantRepository;
-        this.specificationGroupRepository = specificationGroupRepository;
         this.productSpecificationRepository = productSpecificationRepository;
-        this.productDescriptionRepository = productDescriptionRepository;
-        this.productDescriptionSectionRepository = productDescriptionSectionRepository;
         this.productImageRepository = productImageRepository;
-        this.variantImageRepository = variantImageRepository;
         this.userRepository = userRepository;
+        this.revenueExportService = revenueExportService;
+        this.stockImportRepository = stockImportRepository;
+        this.orderInventoryService = orderInventoryService;
         this.accessoryRepository = accessoryRepository;
+        this.voucherRepository = voucherRepository;
     }
 
     @GetMapping({ "", "/" })
-    public String admin(
-            @RequestParam(required = false) String param,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "8") int size,
-            Model model) {
-        int safePage = Math.max(page, 1);
-        int safeSize = Math.max(size, 1);
-        String cleanKeyword = (keyword != null) ? keyword.trim() : "";
+    public String adminDashboard(Model model) {
+        List<Order> allOrders = orderRepository.findAll();
+        List<Product> allProducts = productRepository.findAll();
 
-        List<Order> orders = orderRepository.findAllByOrderByCreatedAtDesc();
-        Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by("id").descending());
+        LocalDate today = LocalDate.now();
+        LocalDate startOfWeek = today.with(java.time.DayOfWeek.MONDAY);
+        LocalDate startOfMonth = today.withDayOfMonth(1);
+        int firstMonthOfQuarter = ((today.getMonthValue() - 1) / 3) * 3 + 1;
+        LocalDate startOfQuarter = LocalDate.of(today.getYear(), firstMonthOfQuarter, 1);
+        LocalDate startOfYear = LocalDate.of(today.getYear(), 1, 1);
 
-        Page<Product> productPage = cleanKeyword.isEmpty()
-                ? productRepository.findAll(pageable)
-                : productRepository.searchProducts(cleanKeyword, pageable);
+        List<Order> validOrders = allOrders.stream()
+                .filter(o -> o.getOrderStatus() == null
+                        || !"CANCELLED".equalsIgnoreCase(o.getOrderStatus().toString().trim()))
+                .toList();
 
-        BigDecimal totalRevenue = orders.stream()
-                .filter(o -> !"CANCELLED".equalsIgnoreCase(o.getOrderStatus()) && o.getTotalAmount() != null)
-                .map(Order::getTotalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal revenueDay = sumRevenueFrom(validOrders, today.atStartOfDay());
+        BigDecimal revenueWeek = sumRevenueFrom(validOrders, startOfWeek.atStartOfDay());
+        BigDecimal revenueMonth = sumRevenueFrom(validOrders, startOfMonth.atStartOfDay());
+        BigDecimal revenueQuarter = sumRevenueFrom(validOrders, startOfQuarter.atStartOfDay());
+        BigDecimal revenueYear = sumRevenueFrom(validOrders, startOfYear.atStartOfDay());
 
-        model.addAttribute("activeTab", param != null ? param : "overview");
-        model.addAttribute("totalRevenue", totalRevenue);
-        model.addAttribute("orderCount", orders.size());
-        model.addAttribute("productCount", productPage.getTotalElements());
-        model.addAttribute("keyword", cleanKeyword);
-        model.addAttribute("orders", orders);
-        model.addAttribute("products", productPage.getContent());
-        model.addAttribute("currentPage", safePage);
-        model.addAttribute("pageSize", safeSize);
-        model.addAttribute("totalPages", productPage.getTotalPages());
+        long pendingOrders = countByStatus(allOrders, "PENDING");
+        long confirmedOrders = countByStatus(allOrders, "CONFIRMED");
+        long shippingOrders = countByStatus(allOrders, "SHIPPING");
+        long completedOrders = countByStatus(allOrders, "COMPLETED", "DELIVERED", "PAID");
+        long cancelledOrders = countByStatus(allOrders, "CANCELLED");
+        long totalOrders = allOrders.size();
+
+        String completionRate = totalOrders > 0
+                ? String.format(java.util.Locale.US, "%.1f", (completedOrders * 100.0) / totalOrders)
+                : "0.0";
+
+        long totalProducts = allProducts.size();
+        long activeProducts = allProducts.stream()
+                .filter(p -> Boolean.TRUE.equals(p.getStatus()))
+                .count();
+        long hiddenProducts = totalProducts - activeProducts;
+
+        List<Long> weekChartData = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = startOfWeek.plusDays(i);
+            long sum = validOrders.stream()
+                    .filter(o -> o.getCreatedAt() != null && o.getCreatedAt().toLocalDate().equals(d))
+                    .map(o -> o.getTotalAmount() != null ? o.getTotalAmount().longValue() : 0L)
+                    .reduce(0L, Long::sum);
+            weekChartData.add(sum);
+        }
+
+        long[] monthWeeks = new long[4];
+        for (Order o : validOrders) {
+            if (o.getCreatedAt() == null)
+                continue;
+            LocalDate d = o.getCreatedAt().toLocalDate();
+            if (!d.isBefore(startOfMonth) && d.getMonth() == today.getMonth() && d.getYear() == today.getYear()) {
+                int idx = Math.min((d.getDayOfMonth() - 1) / 7, 3);
+                monthWeeks[idx] += (o.getTotalAmount() != null ? o.getTotalAmount().longValue() : 0L);
+            }
+        }
+
+        List<String> quarterLabels = new java.util.ArrayList<>();
+        List<Long> quarterChartData = new java.util.ArrayList<>();
+        for (int m = 0; m < 3; m++) {
+            int monthVal = firstMonthOfQuarter + m;
+            quarterLabels.add("Tháng " + monthVal);
+            long sum = validOrders.stream()
+                    .filter(o -> o.getCreatedAt() != null
+                            && o.getCreatedAt().getYear() == today.getYear()
+                            && o.getCreatedAt().getMonthValue() == monthVal)
+                    .map(o -> o.getTotalAmount() != null ? o.getTotalAmount().longValue() : 0L)
+                    .reduce(0L, Long::sum);
+            quarterChartData.add(sum);
+        }
+
+        List<Order> recentOrders = allOrders.stream()
+                .sorted(Comparator.comparing(Order::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(5)
+                .toList();
+
+        List<Product> recentProducts = allProducts.stream()
+                .sorted(Comparator.comparing(Product::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(5)
+                .toList();
+
+        model.addAttribute("revenueDay", revenueDay);
+        model.addAttribute("revenueWeek", revenueWeek);
+        model.addAttribute("revenueMonth", revenueMonth);
+        model.addAttribute("revenueQuarter", revenueQuarter);
+        model.addAttribute("revenueYear", revenueYear);
+
+        model.addAttribute("pendingOrders", pendingOrders);
+        model.addAttribute("confirmedOrders", confirmedOrders);
+        model.addAttribute("shippingOrders", shippingOrders);
+        model.addAttribute("completedOrders", completedOrders);
+        model.addAttribute("cancelledOrders", cancelledOrders);
+        model.addAttribute("totalOrders", totalOrders);
+        model.addAttribute("completionRate", completionRate);
+
+        model.addAttribute("totalProducts", totalProducts);
+        model.addAttribute("activeProducts", activeProducts);
+        model.addAttribute("hiddenProducts", hiddenProducts);
+
+        model.addAttribute("weekChartJson", weekChartData.toString());
+        model.addAttribute("monthChartJson", java.util.Arrays.toString(monthWeeks));
+        model.addAttribute("quarterChartJson", quarterChartData.toString());
+        model.addAttribute("quarterLabels", String.join(",", quarterLabels));
+
+        model.addAttribute("recentOrders", recentOrders);
+        model.addAttribute("recentProducts", recentProducts);
+
         return "Admin/admin";
     }
+
+    
+    @GetMapping("/revenue/export")
+    public ResponseEntity<byte[]> exportRevenue(
+            @RequestParam(value = "period", defaultValue = "MONTH") String period,
+            @RequestParam(value = "format", defaultValue = "pdf") String format) {
+
+        String normalizedPeriod = period != null ? period.trim().toUpperCase() : "MONTH";
+        String dateStamp = LocalDate.now().toString();
+
+        if ("excel".equalsIgnoreCase(format)) {
+            byte[] excelBytes = revenueExportService.exportRevenueExcel(normalizedPeriod);
+            String filename = "bao-cao-doanh-thu-" + normalizedPeriod.toLowerCase() + "-" + dateStamp + ".xlsx";
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.parseMediaType(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(excelBytes);
+        }
+
+        byte[] pdfBytes = revenueExportService.exportRevenuePdf(normalizedPeriod);
+        String filename = "bao-cao-doanh-thu-" + normalizedPeriod.toLowerCase() + "-" + dateStamp + ".pdf";
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
+    }
+
+
+
+
 
     @GetMapping("/products")
     @Transactional(readOnly = true)
@@ -173,8 +281,6 @@ public class AdminController {
         for (ProductImage img : productImageRepository.findAll()) {
             if (img.getProduct() != null && img.getProduct().getId() != null
                     && img.getImageUrl() != null && !img.getImageUrl().isBlank()) {
-                // Lấy ảnh đầu tiên tìm thấy cho mỗi sản phẩm (hoặc ưu tiên ảnh chính nếu có cờ
-                // isPrimary)
                 productImageMap.putIfAbsent(img.getProduct().getId(), img.getImageUrl().trim());
             }
         }
@@ -182,7 +288,6 @@ public class AdminController {
         java.time.format.DateTimeFormatter timeFormatter = java.time.format.DateTimeFormatter
                 .ofPattern("dd/MM/yyyy HH:mm");
 
-        // 1. Lịch sử thêm sản phẩm gần đây (mới tạo nhất trước, lấy top 6)
         List<ProductActivityDTO> recentCreatedProducts = allProducts.stream()
                 .filter(p -> p.getCreatedAt() != null)
                 .sorted(java.util.Comparator.comparing(Product::getCreatedAt).reversed())
@@ -193,8 +298,6 @@ public class AdminController {
                         p.getCreatedAt().format(timeFormatter)))
                 .toList();
 
-        // 2. Lịch sử sửa sản phẩm gần đây (có updatedAt và khác createdAt nếu có, mới
-        // sửa nhất trước, lấy top 6)
         List<ProductActivityDTO> recentUpdatedProducts = allProducts.stream()
                 .filter(p -> p.getUpdatedAt() != null)
                 .filter(p -> p.getCreatedAt() == null || !p.getUpdatedAt().isEqual(p.getCreatedAt()))
@@ -217,9 +320,7 @@ public class AdminController {
         Map<Long, Integer> productStockMap = new HashMap<>();
         for (Product p : pagedProducts) {
             if (p.getId() != null) {
-                int totalStock = productVariantRepository.findByProductId(p.getId()).stream()
-                        .mapToInt(v -> v.getStockQuantity() != null ? v.getStockQuantity() : 0)
-                        .sum();
+                int totalStock = p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0;
                 productStockMap.put(p.getId(), totalStock);
             }
         }
@@ -246,18 +347,45 @@ public class AdminController {
     }
 
     @GetMapping("/products/new")
-    public String newProductForm(Model model) {
-        Product product = new Product();
-        product.setStatus(true);
-        if (product.getCategory() == null) {
-            product.setCategory(new Category());
+    @Transactional(readOnly = true)
+    public String newProductForm(
+            @RequestParam(value = "fromStockId", required = false) Long fromStockId,
+            Model model) {
+
+        List<Product> stockProducts = productRepository.findAll();
+        Product selectedStock = (fromStockId != null)
+                ? productRepository.findById(fromStockId).orElse(new Product())
+                : new Product();
+
+        int currentStockQty = selectedStock.getStockQuantity() != null
+                ? Math.max(0, selectedStock.getStockQuantity())
+                : 0;
+
+        StockImport latestImport = null;
+        if (selectedStock.getId() != null) {
+            latestImport = stockImportRepository
+                    .findFirstByProduct_IdOrderByImportedAtDescIdDesc(selectedStock.getId())
+                    .orElse(null);
         }
-        if (product.getBrand() == null) {
-            product.setBrand(new Brand());
-        }
-        model.addAttribute("product", product);
-        model.addAttribute("categories", categoryRepository.findAll());
+
+        BigDecimal referenceCost = (latestImport != null && latestImport.getImportPrice() != null
+                && latestImport.getImportPrice().compareTo(BigDecimal.ZERO) > 0)
+                        ? latestImport.getImportPrice()
+                        : ((selectedStock.getBasePrice() != null
+                                && selectedStock.getBasePrice().compareTo(BigDecimal.ZERO) > 0)
+                                        ? estimateImportPriceFromSellPrice(selectedStock.getBasePrice(), 0.15)
+                                        : BigDecimal.valueOf(20_000_000));
+
+        model.addAttribute("product", selectedStock);
+        model.addAttribute("stockProducts", stockProducts);
+        model.addAttribute("currentStockQty", currentStockQty);
+        model.addAttribute("stockQuantity", currentStockQty);
+        model.addAttribute("referenceCost", referenceCost);
+        model.addAttribute("suggestedSell12", calculateSuggestedSellPrice(referenceCost, 0.12));
+        model.addAttribute("suggestedSell15", calculateSuggestedSellPrice(referenceCost, 0.15));
         model.addAttribute("brands", brandRepository.findAll());
+        model.addAttribute("categories", categoryRepository.findAll());
+
         return "Admin/admin-product-form";
     }
 
@@ -274,7 +402,6 @@ public class AdminController {
             product.setBrand(new Brand());
         }
 
-        // 1. Nạp thông số kỹ thuật theo tên thông số
         List<ProductSpecification> specs = productSpecificationRepository.findAllByProductIdSorted(id);
         model.addAttribute("specGpu", findSpecValue(specs, "Loại card đồ họa"));
         model.addAttribute("specRamCapacity", findSpecValue(specs, "Dung lượng RAM"));
@@ -289,65 +416,49 @@ public class AdminController {
         model.addAttribute("specBattery", findSpecValue(specs, "Pin"));
         model.addAttribute("specPorts", findSpecValue(specs, "Cổng giao tiếp"));
 
-        // 2. Nạp mô tả, đặc điểm nổi bật và đánh giá chi tiết
-        String highlightsText = "";
-        String introOverviewText = "";
-        String detailedReviewText = "";
+        int currentStock = product.getStockQuantity() != null ? Math.max(0, product.getStockQuantity()) : 0;
 
-        var descOpt = productDescriptionRepository.findByProductId(id);
-        if (descOpt.isPresent()) {
-            ProductDescription desc = descOpt.get();
-            introOverviewText = desc.getIntroduction() != null ? desc.getIntroduction() : "";
-            highlightsText = parseHighlightsJsonToLines(desc.getHighlights());
-
-            List<ProductDescriptionSection> sections = productDescriptionSectionRepository
-                    .findByProductDescriptionIdOrderByDisplayOrderAscIdAsc(desc.getId());
-            if (sections != null && !sections.isEmpty()) {
-                detailedReviewText = sections.stream()
-                        .map(ProductDescriptionSection::getSectionContent)
-                        .filter(s -> s != null && !s.isBlank())
-                        .reduce((a, b) -> a + "\n\n" + b)
-                        .orElse("");
-            }
-        }
-
-        // 3. Nạp ảnh đại diện và ảnh thư viện
-        List<ProductImage> images = productImageRepository.findByProductIdOrderByDisplayOrderAsc(id);
         String primaryImageUrl = "";
         List<String> galleryList = new ArrayList<>();
-        if (images != null && !images.isEmpty()) {
+        List<ProductImage> images = productImageRepository.findByProductIdOrderByDisplayOrderAsc(id);
+        if (images != null) {
             for (ProductImage img : images) {
                 String url = img.getImageUrl();
                 if (url == null || url.isBlank()) {
                     continue;
                 }
+                String cleanName = url.trim().replaceFirst("^/?uploads/img/", "");
+
                 if (Boolean.TRUE.equals(img.getPrimary()) && primaryImageUrl.isEmpty()) {
-                    primaryImageUrl = url;
-                } else {
-                    galleryList.add(url);
+                    primaryImageUrl = cleanName;
+                } else if (!Boolean.TRUE.equals(img.getPrimary()) && !galleryList.contains(cleanName)) {
+                    galleryList.add(cleanName);
                 }
             }
-            if (primaryImageUrl.isEmpty() && !galleryList.isEmpty()) {
-                primaryImageUrl = galleryList.remove(0);
-            }
         }
-        // 4. Nạp số lượng tồn kho hiện tại từ các biến thể (kể cả khi bằng 0)
-        int currentStock = 0;
-        List<ProductVariant> variants = productVariantRepository.findByProductId(id);
-        if (variants != null && !variants.isEmpty()) {
-            currentStock = variants.stream()
-                    .mapToInt(v -> v.getStockQuantity() != null ? v.getStockQuantity() : 0)
-                    .sum();
-        }
+        String highlightsValue = product.getHighlights() != null ? product.getHighlights() : "";
+        String descriptionValue = product.getDescription() != null ? product.getDescription() : "";
+
+        BigDecimal referenceCost = (product.getBasePrice() != null
+                && product.getBasePrice().compareTo(BigDecimal.ZERO) > 0)
+                        ? estimateImportPriceFromSellPrice(product.getBasePrice(), 0.15)
+                        : BigDecimal.valueOf(20_000_000);
+
         model.addAttribute("product", product);
+        model.addAttribute("stockProducts", productRepository.findAll());
+        model.addAttribute("referenceCost", referenceCost);
+        model.addAttribute("suggestedSell12", calculateSuggestedSellPrice(referenceCost, 0.12));
+        model.addAttribute("suggestedSell15", calculateSuggestedSellPrice(referenceCost, 0.15));
         model.addAttribute("categories", categoryRepository.findAll(Sort.by(Sort.Direction.ASC, "id")));
         model.addAttribute("brands", brandRepository.findAll(Sort.by(Sort.Direction.ASC, "id")));
-        model.addAttribute("highlights", highlightsText);
-        model.addAttribute("introOverview", introOverviewText);
-        model.addAttribute("detailedReview", detailedReviewText);
+        model.addAttribute("highlights", "");
+        model.addAttribute("introOverview", "");
+        model.addAttribute("detailedReview", "");
         model.addAttribute("primaryImageUrl", primaryImageUrl);
-        model.addAttribute("galleryImageUrls", String.join(", ", galleryList));
+        model.addAttribute("galleryImageUrls", String.join("\n", galleryList));
         model.addAttribute("stockQuantity", currentStock);
+        model.addAttribute("highlights", highlightsValue);
+        model.addAttribute("description", descriptionValue);
 
         return "Admin/admin-product-form";
     }
@@ -357,6 +468,7 @@ public class AdminController {
     public String saveProduct(
             @ModelAttribute("product") Product product,
             @RequestParam(value = "stockQuantity", required = false) Integer stockQuantity,
+            @RequestParam(value = "highlights", required = false) String highlights,
             @RequestParam(value = "specGpu", required = false) String specGpu,
             @RequestParam(value = "specRamCapacity", required = false) String specRamCapacity,
             @RequestParam(value = "specRamType", required = false) String specRamType,
@@ -369,10 +481,9 @@ public class AdminController {
             @RequestParam(value = "specDisplayResolution", required = false) String specDisplayResolution,
             @RequestParam(value = "specBattery", required = false) String specBattery,
             @RequestParam(value = "specPorts", required = false) String specPorts,
-            @RequestParam(value = "highlights", required = false) String highlights,
-            @RequestParam(value = "introOverview", required = false) String introOverview,
-            @RequestParam(value = "detailedReview", required = false) String detailedReview,
+            @RequestParam(value = "primaryImageFile", required = false) MultipartFile primaryImageFile,
             @RequestParam(value = "primaryImageUrl", required = false) String primaryImageUrl,
+            @RequestParam(value = "galleryImageFiles", required = false) List<MultipartFile> galleryImageFiles,
             @RequestParam(value = "galleryImageUrls", required = false) String galleryImageUrls,
             RedirectAttributes ra) {
 
@@ -384,12 +495,20 @@ public class AdminController {
                 if (product.getCreatedAt() == null) {
                     product.setCreatedAt(existing.getCreatedAt() != null ? existing.getCreatedAt() : now);
                 }
+                if (stockQuantity == null && product.getStockQuantity() == null) {
+                    product.setStockQuantity(existing.getStockQuantity() != null ? existing.getStockQuantity() : 0);
+                }
+                if (product.getDescription() == null) {
+                    product.setDescription(existing.getDescription());
+                }
+                if (highlights == null) {
+                    product.setHighlights(existing.getHighlights());
+                }
             });
         } else if (product.getCreatedAt() == null) {
             product.setCreatedAt(now);
         }
 
-        // Luôn cập nhật updatedAt khi lưu (cả thêm mới và chỉnh sửa)
         product.setUpdatedAt(now);
 
         if (product.getSlug() == null || product.getSlug().isBlank()) {
@@ -401,6 +520,12 @@ public class AdminController {
             product.setStatus(true);
         }
 
+        if (stockQuantity != null) {
+            product.setStockQuantity(Math.max(0, stockQuantity));
+        } else if (product.getStockQuantity() == null) {
+            product.setStockQuantity(0);
+        }
+
         if (product.getConfigurationSummary() == null || product.getConfigurationSummary().isBlank()) {
             String ramCombined = joinNonBlank(" ", specRamCapacity, specRamType);
             String displayCombined = joinNonBlank(" - ", specDisplaySize, specDisplayResolution);
@@ -409,27 +534,79 @@ public class AdminController {
                 product.setConfigurationSummary(autoSummary);
             }
         }
-
-        Product savedProduct = productRepository.save(product);
-        ProductVariant defaultVariant = ensureDefaultVariantForProduct(savedProduct, isNew);
-
-        if (stockQuantity != null) {
-            defaultVariant.setStockQuantity(Math.max(0, stockQuantity));
-            productVariantRepository.save(defaultVariant);
-        } else if (isNew && defaultVariant.getStockQuantity() == null) {
-            defaultVariant.setStockQuantity(0);
-            productVariantRepository.save(defaultVariant);
+        if (highlights != null) {
+            String normalizedHighlights = highlights.replace("\r\n", "\n").trim();
+            product.setHighlights(normalizedHighlights.isEmpty() ? null : normalizedHighlights);
         }
+
+        if (product.getDescription() != null) {
+            String normalizedDesc = product.getDescription().replace("\r\n", "\n").trim();
+            product.setDescription(normalizedDesc.isEmpty() ? null : normalizedDesc);
+        }
+        
+        Product savedProduct = productRepository.save(product);
 
         Map<String, String> specMap = buildSpecMap(
                 specGpu, specRamCapacity, specRamType, specRamSlots, specStorage,
                 specDisplayTech, specOs, specCpu, specDisplaySize, specDisplayResolution,
                 specBattery, specPorts);
 
-        List<String> imageUrls = parseImageUrls(primaryImageUrl, galleryImageUrls);
+        List<String> imageUrls = new ArrayList<>();
+        try {
+            java.nio.file.Path uploadDir = java.nio.file.Paths.get("uploads/img");
+            java.nio.file.Path staticUploadDir = java.nio.file.Paths.get("src/main/resources/static/uploads/img");
+            if (!java.nio.file.Files.exists(uploadDir)) {
+                java.nio.file.Files.createDirectories(uploadDir);
+            }
 
-        saveExtendedDetails(savedProduct, defaultVariant, specMap, highlights, introOverview, detailedReview,
-                imageUrls);
+            String resolvedPrimary = null;
+            if (primaryImageFile != null && !primaryImageFile.isEmpty()) {
+                String originalName = org.springframework.util.StringUtils.cleanPath(
+                        java.util.Objects.requireNonNull(primaryImageFile.getOriginalFilename()));
+                byte[] bytes = primaryImageFile.getBytes();
+                java.nio.file.Files.write(uploadDir.resolve(originalName), bytes);
+                if (java.nio.file.Files.exists(staticUploadDir)) {
+                    java.nio.file.Files.write(staticUploadDir.resolve(originalName), bytes);
+                }
+                resolvedPrimary = originalName;
+            } else if (primaryImageUrl != null && !primaryImageUrl.isBlank()) {
+                resolvedPrimary = primaryImageUrl.trim().replaceFirst("^/?uploads/img/", "");
+            }
+
+            if (resolvedPrimary != null && !resolvedPrimary.isBlank()) {
+                imageUrls.add(resolvedPrimary);
+            }
+
+            List<String> parsedTextUrls = parseImageUrls(null, galleryImageUrls);
+            for (String url : parsedTextUrls) {
+                String cleanName = url.trim().replaceFirst("^/?uploads/img/", "");
+                if (!cleanName.isEmpty() && !imageUrls.contains(cleanName)) {
+                    imageUrls.add(cleanName);
+                }
+            }
+
+            if (galleryImageFiles != null) {
+                for (MultipartFile file : galleryImageFiles) {
+                    if (file != null && !file.isEmpty()) {
+                        String originalName = org.springframework.util.StringUtils.cleanPath(
+                                java.util.Objects.requireNonNull(file.getOriginalFilename()));
+                        byte[] bytes = file.getBytes();
+                        java.nio.file.Files.write(uploadDir.resolve(originalName), bytes);
+                        if (java.nio.file.Files.exists(staticUploadDir)) {
+                            java.nio.file.Files.write(staticUploadDir.resolve(originalName), bytes);
+                        }
+                        if (!imageUrls.contains(originalName)) {
+                            imageUrls.add(originalName);
+                        }
+                    }
+                }
+            }
+        } catch (java.io.IOException e) {
+            ra.addFlashAttribute("adminError", "Lỗi khi lưu hình ảnh vào thư mục uploads/img/: " + e.getMessage());
+            return "redirect:/admin/products";
+        }
+
+        saveExtendedDetails(savedProduct, specMap, imageUrls);
 
         ra.addFlashAttribute("adminSuccess",
                 (isNew ? "Đã thêm sản phẩm: " : "Đã cập nhật sản phẩm: ") + savedProduct.getProductName());
@@ -448,6 +625,158 @@ public class AdminController {
                 "Sản phẩm \"" + product.getProductName() + "\" -> " + (nextStatus ? "Hiển thị" : "Đang ẩn"));
         return "redirect:/admin/products";
     }
+
+    @PostMapping("/products/preview")
+    @Transactional(readOnly = true)
+    public String previewProduct(
+            @ModelAttribute("product") Product product,
+            @RequestParam(value = "stockQuantity", required = false) Integer stockQuantity,
+            @RequestParam(value = "specGpu", required = false) String specGpu,
+            @RequestParam(value = "specRamCapacity", required = false) String specRamCapacity,
+            @RequestParam(value = "specRamType", required = false) String specRamType,
+            @RequestParam(value = "specRamSlots", required = false) String specRamSlots,
+            @RequestParam(value = "specStorage", required = false) String specStorage,
+            @RequestParam(value = "specDisplayTech", required = false) String specDisplayTech,
+            @RequestParam(value = "specOs", required = false) String specOs,
+            @RequestParam(value = "specCpu", required = false) String specCpu,
+            @RequestParam(value = "specDisplaySize", required = false) String specDisplaySize,
+            @RequestParam(value = "specDisplayResolution", required = false) String specDisplayResolution,
+            @RequestParam(value = "specBattery", required = false) String specBattery,
+            @RequestParam(value = "specPorts", required = false) String specPorts,
+            @RequestParam(value = "highlights", required = false) String highlights,
+            @RequestParam(value = "introOverview", required = false) String introOverview,
+            @RequestParam(value = "detailedReview", required = false) String detailedReview,
+            @RequestParam(value = "primaryImageFile", required = false) MultipartFile primaryImageFile,
+            @RequestParam(value = "primaryImageUrl", required = false) String primaryImageUrl,
+            @RequestParam(value = "galleryImageFiles", required = false) List<MultipartFile> galleryImageFiles,
+            @RequestParam(value = "galleryImageUrls", required = false) String galleryImageUrls,
+            Model model) throws java.io.IOException {
+
+        ProductDetailDTO dto = new ProductDetailDTO();
+        dto.setProductId(product.getId() != null ? product.getId() : 0L);
+        dto.setProductCode(product.getProductCode() != null && !product.getProductCode().isBlank()
+                ? product.getProductCode()
+                : "PREVIEW-SKU");
+        dto.setProductName(product.getProductName() != null && !product.getProductName().isBlank()
+                ? product.getProductName()
+                : "Tên sản phẩm xem trước");
+        dto.setSlug(product.getSlug() != null && !product.getSlug().isBlank()
+                ? product.getSlug()
+                : toSlug(dto.getProductName()));
+        dto.setBasePrice(product.getBasePrice());
+        dto.setDisplayPrice(product.getBasePrice());
+        dto.setStockQuantity(stockQuantity != null ? Math.max(0, stockQuantity) : 0);
+        dto.setSelectedSku(dto.getProductCode());
+        dto.setSelectedVariantId(0L);
+
+        if (product.getBrand() != null && product.getBrand().getId() != null) {
+            brandRepository.findById(product.getBrand().getId())
+                    .ifPresent(b -> dto.setBrandName(b.getBrandName()));
+        }
+        if (dto.getBrandName() == null)
+            dto.setBrandName("THƯƠNG HIỆU");
+
+        if (product.getCategory() != null && product.getCategory().getId() != null) {
+            categoryRepository.findById(product.getCategory().getId())
+                    .ifPresent(c -> dto.setCategoryName(c.getCategoryName()));
+        }
+        if (dto.getCategoryName() == null)
+            dto.setCategoryName("Laptop");
+
+        String summary = product.getConfigurationSummary();
+        if (summary == null || summary.isBlank()) {
+            String ramCombined = joinNonBlank(" ", specRamCapacity, specRamType);
+            String displayCombined = joinNonBlank(" - ", specDisplaySize, specDisplayResolution);
+            summary = buildFallbackSummary(specCpu, specGpu, ramCombined, specStorage, displayCombined);
+        }
+        dto.setConfigurationSummary(summary);
+        dto.setShortDescription(summary);
+
+        List<ProductDetailDTO.ImageItemDTO> previewImages = new ArrayList<>();
+        if (primaryImageFile != null && !primaryImageFile.isEmpty()) {
+            String base64 = toBase64DataUri(primaryImageFile);
+            previewImages.add(new ProductDetailDTO.ImageItemDTO(base64, dto.getProductName(), true));
+        } else if (primaryImageUrl != null && !primaryImageUrl.isBlank()) {
+            String raw = primaryImageUrl.trim();
+            String resolved = (raw.startsWith("http") || raw.startsWith("data:"))
+                    ? raw
+                    : "/uploads/img/" + raw.replaceFirst("^/?uploads/img/", "");
+            previewImages.add(new ProductDetailDTO.ImageItemDTO(resolved, dto.getProductName(), true));
+        }
+
+        for (String url : parseImageUrls(null, galleryImageUrls)) {
+            String raw = url.trim();
+            if (!raw.isEmpty()) {
+                String resolved = (raw.startsWith("http") || raw.startsWith("data:"))
+                        ? raw
+                        : "/uploads/img/" + raw.replaceFirst("^/?uploads/img/", "");
+                previewImages.add(
+                        new ProductDetailDTO.ImageItemDTO(resolved, dto.getProductName(), previewImages.isEmpty()));
+            }
+        }
+
+        if (galleryImageFiles != null) {
+            for (MultipartFile file : galleryImageFiles) {
+                if (file != null && !file.isEmpty()) {
+                    previewImages.add(new ProductDetailDTO.ImageItemDTO(
+                            toBase64DataUri(file), dto.getProductName(), previewImages.isEmpty()));
+                }
+            }
+        }
+
+        dto.setImages(previewImages);
+        dto.setExtraImages(previewImages.size() > 1 ? previewImages.subList(1, previewImages.size()) : List.of());
+
+        Map<String, String> specMap = buildSpecMap(
+                specGpu, specRamCapacity, specRamType, specRamSlots, specStorage,
+                specDisplayTech, specOs, specCpu, specDisplaySize, specDisplayResolution,
+                specBattery, specPorts);
+
+        List<ProductDetailDTO.SpecItemDTO> specItems = specMap.entrySet().stream()
+                .map(e -> new ProductDetailDTO.SpecItemDTO(e.getKey(), e.getValue()))
+                .toList();
+        dto.setHighlightSpecs(specItems);
+        dto.setSpecGroups(specItems.isEmpty()
+                ? List.of()
+                : List.of(new ProductDetailDTO.SpecGroupDTO("Thông số kỹ thuật", specItems)));
+
+        if (highlights != null && !highlights.isBlank()) {
+            List<String> hlList = java.util.Arrays.stream(highlights.split("\\r?\\n"))
+                    .map(line -> line.replaceFirst("^[-•*]\\s*", "").trim())
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            dto.setHighlightList(hlList);
+        } else {
+            dto.setHighlightList(List.of());
+        }
+
+        dto.setIntroductionTitle("Giới thiệu " + dto.getProductName());
+        dto.setIntroduction(introOverview != null ? introOverview.trim() : "");
+
+        if (detailedReview != null && !detailedReview.isBlank()) {
+            dto.setSections(List.of(new ProductDetailDTO.SectionItemDTO(
+                    "Đánh giá chi tiết thiết kế & trải nghiệm thực tế " + dto.getProductName(),
+                    detailedReview.trim(),
+                    null)));
+        } else {
+            dto.setSections(List.of());
+        }
+
+        dto.setVariants(List.of());
+        dto.setRecommendedProducts(List.of());
+        dto.setRelatedProducts(List.of());
+
+        model.addAttribute("product", dto);
+        model.addAttribute("reviews", List.of());
+        model.addAttribute("reviewCount", 0);
+        model.addAttribute("averageRating", "0.0");
+        model.addAttribute("isPreviewMode", true);
+
+        return "ProductDetails/Productdetails";
+    }
+
+
+
 
     @GetMapping("/orders")
     @Transactional(readOnly = true)
@@ -478,6 +807,24 @@ public class AdminController {
                 })
                 .toList();
 
+        List<Order> newOrders = new ArrayList<>();
+        List<Order> shippingOrdersList = new ArrayList<>();
+        List<Order> doneOrders = new ArrayList<>();
+
+        for (Order ord : filteredOrders) {
+            String ordSt = ord.getOrderStatus() != null
+                    ? ord.getOrderStatus().trim().toUpperCase()
+                    : "PENDING";
+
+            if ("SHIPPING".equals(ordSt)) {
+                shippingOrdersList.add(ord);
+            } else if ("DELIVERED".equals(ordSt) || "COMPLETED".equals(ordSt) || "CANCELLED".equals(ordSt)) {
+                doneOrders.add(ord);
+            } else {
+                newOrders.add(ord);
+            }
+        }
+
         long pendingCount = allOrders.stream()
                 .filter(o -> "PENDING".equalsIgnoreCase(String.valueOf(o.getOrderStatus())))
                 .count();
@@ -487,16 +834,13 @@ public class AdminController {
                 .count();
 
         java.math.BigDecimal totalRevenue = allOrders.stream()
-                .filter(o -> !"CANCELLED".equalsIgnoreCase(String.valueOf(o.getOrderStatus())))
+                .filter(o -> isPaidOrderStatus(o.getOrderStatus()))
                 .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : java.math.BigDecimal.ZERO)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
 
-        // Map ảnh sản phẩm theo product_id (nếu có repository ảnh riêng thì đổ vào đây)
         java.util.Map<Long, String> productImageMap = new java.util.HashMap<>();
         for (ProductImage img : productImageRepository.findAll()) {
             Long pId = (img.getProduct() != null) ? img.getProduct().getId() : null;
-            // Đổi getImageUrl() thành tên getter URL thật sự trong ProductImage của bạn (ví
-            // dụ getUrl())
             String url = img.getImageUrl();
             if (pId != null && url != null && !url.isBlank()) {
                 productImageMap.putIfAbsent(pId, url.trim());
@@ -504,20 +848,47 @@ public class AdminController {
         }
 
         java.util.Map<Long, String> orderItemsJsonMap = new java.util.HashMap<>();
+        java.util.Map<Long, String> deliveryDateMap = new java.util.HashMap<>();
+        java.time.format.DateTimeFormatter dateTimeFmt = java.time.format.DateTimeFormatter
+                .ofPattern("dd/MM/yyyy HH:mm");
+        java.time.format.DateTimeFormatter dateOnlyFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
         for (Order order : filteredOrders) {
-            List<java.util.Map<String, Object>> itemList = new java.util.ArrayList<>();
+            if (order.getId() != null) {
+                String stUpper = order.getOrderStatus() != null
+                        ? order.getOrderStatus().trim().toUpperCase()
+                        : "PENDING";
+                boolean isDeliveredOrDone = "DELIVERED".equals(stUpper) || "COMPLETED".equals(stUpper);
+
+                String formattedDate = "—";
+                if (isDeliveredOrDone) {
+                    Object rawDate = extractDateValue(order,
+                            "getDeliveredAt", "getDeliveryDate", "getCompletedAt", "getUpdatedAt", "getCreatedAt");
+                    if (rawDate instanceof java.time.LocalDateTime ldt) {
+                        formattedDate = ldt.format(dateTimeFmt);
+                    } else if (rawDate instanceof java.time.LocalDate ld) {
+                        formattedDate = ld.format(dateOnlyFmt);
+                    } else if (rawDate instanceof java.util.Date d) {
+                        formattedDate = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(d);
+                    } else if (rawDate != null) {
+                        formattedDate = rawDate.toString();
+                    }
+                }
+                deliveryDateMap.put(order.getId(), formattedDate);
+            }
+
+            List<java.util.Map<String, Object>> itemList = new ArrayList<>();
 
             if (order.getItems() != null) {
                 for (OrderItem item : order.getItems()) {
                     Product p = item.getProduct();
-                    ProductVariant v = item.getVariant();
-                    Long prodId = (p != null) ? p.getId()
-                            : (v != null && v.getProduct() != null ? v.getProduct().getId() : null);
+                    Long prodId = (p != null) ? p.getId() : null;
 
                     String code = (item.getSku() != null && !item.getSku().isBlank())
                             ? item.getSku().trim()
-                            : (prodId != null ? "PROD-" + prodId : "");
+                            : (p != null && p.getProductCode() != null && !p.getProductCode().isBlank()
+                                    ? p.getProductCode().trim()
+                                    : (prodId != null ? "PROD-" + prodId : ""));
 
                     String name = (item.getProductName() != null && !item.getProductName().isBlank())
                             ? item.getProductName().trim()
@@ -525,11 +896,8 @@ public class AdminController {
                                     ? p.getProductName()
                                     : "Sản phẩm");
 
-                    // Ưu tiên lấy cấu hình chi tiết (CPU / GPU / RAM / SSD) từ Variant hoặc Product
                     String specs;
-                    if (v != null && v.getConfigurationSummary() != null && !v.getConfigurationSummary().isBlank()) {
-                        specs = v.getConfigurationSummary().trim();
-                    } else if (p != null && p.getConfigurationSummary() != null
+                    if (p != null && p.getConfigurationSummary() != null
                             && !p.getConfigurationSummary().isBlank()) {
                         specs = p.getConfigurationSummary().trim();
                     } else if (item.getVariantName() != null && !item.getVariantName().isBlank()) {
@@ -554,6 +922,9 @@ public class AdminController {
         }
 
         model.addAttribute("orders", filteredOrders);
+        model.addAttribute("newOrders", newOrders);
+        model.addAttribute("shippingOrdersList", shippingOrdersList);
+        model.addAttribute("doneOrders", doneOrders);
         model.addAttribute("totalOrders", allOrders.size());
         model.addAttribute("pendingOrders", pendingCount);
         model.addAttribute("shippingOrders", shippingCount);
@@ -561,22 +932,115 @@ public class AdminController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("selectedStatus", st);
         model.addAttribute("orderItemsJsonMap", orderItemsJsonMap);
+        model.addAttribute("deliveryDateMap", deliveryDateMap);
 
         return "Admin/admin-order";
     }
 
     @PostMapping("/orders/{id}/status")
+    @Transactional
     public String updateOrderStatus(
             @PathVariable Long id,
             @RequestParam String orderStatus,
+            @RequestParam(required = false) String shippingStatus,
+            @RequestParam(required = false) String shippingCarrier,
+            @RequestParam(required = false) String trackingCode,
+            @RequestParam(required = false) String shippingNote,
             RedirectAttributes ra) {
+
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng #" + id));
-        order.setOrderStatus(orderStatus);
+
+        String oldStatus = order.getOrderStatus() != null
+                ? order.getOrderStatus().trim().toUpperCase()
+                : "PENDING";
+
+        String newStatus = normalizeStatus(orderStatus);
+        if (!java.util.Set.of("PENDING", "CONFIRMED", "SHIPPING", "PAID", "DELIVERED", "COMPLETED", "CANCELLED")
+                .contains(newStatus)) {
+            ra.addFlashAttribute("adminError", "Trạng thái không hợp lệ: " + newStatus);
+            return "redirect:/admin/orders";
+        }
+
+        try {
+            orderInventoryService.syncStockOnStatusChange(order, oldStatus, newStatus);
+        } catch (IllegalStateException ex) {
+            ra.addFlashAttribute("adminError", ex.getMessage());
+            return "redirect:/admin/orders";
+        }
+
+        order.setOrderStatus(newStatus);
+
+        if (shippingStatus != null && !shippingStatus.isBlank()) {
+            order.setShippingStatus(shippingStatus.trim().toUpperCase());
+        } else if (!"PAID".equals(newStatus)) {
+            order.setShippingStatus(mapOrderStatusToShippingStatus(newStatus));
+        }
+
+        if (shippingCarrier != null) {
+            order.setShippingCarrier(shippingCarrier.isBlank() ? null : shippingCarrier.trim());
+        }
+        if (trackingCode != null) {
+            order.setTrackingCode(trackingCode.isBlank() ? null : trackingCode.trim());
+        }
+        if (shippingNote != null) {
+            order.setShippingNote(shippingNote.isBlank() ? null : shippingNote.trim());
+        }
+
         orderRepository.save(order);
-        ra.addFlashAttribute("adminSuccess", "Đã cập nhật đơn " + order.getOrderCode() + " -> " + orderStatus);
+        ra.addFlashAttribute("adminSuccess", "Đã cập nhật đơn " + order.getOrderCode() + " -> " + newStatus);
         return "redirect:/admin/orders";
     }
+
+    @PostMapping("/orders/bulk-status")
+    @Transactional
+    public String bulkUpdateOrderStatus(
+            @RequestParam(value = "ids", required = false) List<Long> ids,
+            @RequestParam("orderStatus") String orderStatus,
+            RedirectAttributes ra) {
+
+        String newStatus = orderStatus.trim().toUpperCase();
+        if (!java.util.Set.of("PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED")
+                .contains(newStatus)) {
+            ra.addFlashAttribute("adminError", "Trạng thái không hợp lệ.");
+            return "redirect:/admin/orders";
+        }
+        if (ids == null || ids.isEmpty()) {
+            ra.addFlashAttribute("adminError", "Bạn chưa chọn đơn nào.");
+            return "redirect:/admin/orders";
+        }
+
+        int updated = 0;
+        int skipped = 0;
+
+        try {
+            for (Order order : orderRepository.findAllById(ids)) {
+                String oldStatus = order.getOrderStatus() != null
+                        ? order.getOrderStatus().trim().toUpperCase()
+                        : "PENDING";
+
+                if ("CANCELLED".equals(oldStatus) || newStatus.equals(oldStatus)) {
+                    skipped++;
+                    continue;
+                }
+
+                orderInventoryService.syncStockOnStatusChange(order, oldStatus, newStatus);
+                order.setOrderStatus(newStatus);
+                order.setShippingStatus(mapOrderStatusToShippingStatus(newStatus));
+                orderRepository.save(order);
+                updated++;
+            }
+        } catch (IllegalStateException ex) {
+            ra.addFlashAttribute("adminError", ex.getMessage());
+            return "redirect:/admin/orders";
+        }
+
+        ra.addFlashAttribute("adminSuccess",
+                "Đã cập nhật " + updated + " đơn" + (skipped > 0 ? ", bỏ qua " + skipped + " đơn" : ""));
+        return "redirect:/admin/orders";
+    }
+
+
 
     @GetMapping("/categories")
     public String catalogPage(Model model) {
@@ -612,10 +1076,8 @@ public class AdminController {
                 ? toSlug(slug.trim())
                 : toSlug(cleanName);
 
-        // Đổi thành setName(...) nếu entity Category dùng field 'name'
         category.setCategoryName(cleanName);
         category.setSlug(finalSlug);
-        // Nếu Category có trường status thì giữ dòng dưới, không có thì xóa đi
         category.setStatus(Boolean.TRUE.equals(status));
 
         categoryRepository.save(category);
@@ -639,6 +1101,9 @@ public class AdminController {
         }
         return "redirect:/admin/categories";
     }
+
+
+
 
     @PostMapping("/brands/save")
     public String saveBrand(
@@ -685,131 +1150,140 @@ public class AdminController {
             brandRepository.deleteById(id);
             ra.addFlashAttribute("adminSuccess", "Đã xóa hãng #" + id);
         } catch (Exception ex) {
-            // Thường xảy ra nếu hãng đang được sản phẩm tham chiếu khóa ngoại
             ra.addFlashAttribute("adminError", "Không thể xóa hãng #" + id + " vì đang có sản phẩm sử dụng.");
         }
         return "redirect:/admin/categories";
     }
 
+
+
     @GetMapping("/accessories")
-    public String accessories(
+    public String adminAccessoriesPage(
+            @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "type", required = false) String type,
             @RequestParam(value = "brand", required = false) String brand,
-            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "status", required = false) String status,
             Model model) {
 
-        List<Accessory> allActive = accessoryRepository.findByStatusTrueOrderByIdDesc();
+        List<String> accessoryTypes = List.of(
+                "Chuột", "Bàn phím", "Tai nghe", "Đế tản nhiệt",
+                "Balo", "Hub chuyển đổi", "Sạc & Cáp", "Bàn di chuột",
+                "Giá đỡ laptop", "Webcam"
+        );
 
-        List<String> accessoryTypes = allActive.stream()
-                .map(Accessory::getAccessoryType)
-                .filter(t -> t != null && !t.isBlank())
-                .map(String::trim)
-                .distinct()
-                .sorted()
-                .toList();
+        List<Accessory> allAccessories = accessoryRepository.findAll();
+        long totalCount = allAccessories.size();
+        long activeCount = allAccessories.stream()
+                .filter(a -> a.getStatus() == null || Boolean.TRUE.equals(a.getStatus()))
+                .count();
+        long hiddenCount = totalCount - activeCount;
 
-        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim().toLowerCase() : null;
-        String cleanType = (type != null && !type.isBlank() && !"ALL".equalsIgnoreCase(type)) ? type.trim() : null;
-        String cleanBrand = (brand != null && !brand.isBlank() && !"ALL".equalsIgnoreCase(brand)) ? brand.trim() : null;
-
-        List<Accessory> filtered = allActive.stream()
-                .filter(a -> cleanType == null
-                        || (a.getAccessoryType() != null && a.getAccessoryType().equalsIgnoreCase(cleanType)))
-                .filter(a -> cleanBrand == null
-                        || (a.getBrand() != null && a.getBrand().getBrandName() != null
-                                && a.getBrand().getBrandName().equalsIgnoreCase(cleanBrand)))
-                .filter(a -> cleanKeyword == null
-                        || (a.getAccessoryName() != null && a.getAccessoryName().toLowerCase().contains(cleanKeyword))
-                        || (a.getAccessoryCode() != null && a.getAccessoryCode().toLowerCase().contains(cleanKeyword))
-                        || (a.getAccessoryType() != null && a.getAccessoryType().toLowerCase().contains(cleanKeyword))
-                        || (a.getCompatibility() != null && a.getCompatibility().toLowerCase().contains(cleanKeyword)))
-                .toList();
-
-        List<Brand> activeBrands = brandRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
-                .filter(b -> b.getStatus() == null || Boolean.TRUE.equals(b.getStatus()))
-                .toList();
-
-        model.addAttribute("accessories", filtered);
+        model.addAttribute("accessories", allAccessories);
         model.addAttribute("accessoryTypes", accessoryTypes);
-        model.addAttribute("brands", activeBrands);
-        model.addAttribute("selectedType", cleanType != null ? cleanType : "ALL");
-        model.addAttribute("selectedBrand", cleanBrand != null ? cleanBrand.toUpperCase() : "ALL");
-        model.addAttribute("keyword", keyword != null ? keyword.trim() : "");
-
+        model.addAttribute("brands", brandRepository.findAll());
+        model.addAttribute("totalAccessories", totalCount);
+        model.addAttribute("activeAccessories", activeCount);
+        model.addAttribute("hiddenAccessories", hiddenCount);
+        model.addAttribute("keyword", keyword);
+        model.addAttribute("selectedType", (type != null && !type.isBlank()) ? type : "ALL");
+        model.addAttribute("selectedBrand", (brand != null && !brand.isBlank()) ? brand : "ALL");
+        model.addAttribute("selectedStatus", (status != null && !status.isBlank()) ? status : "ALL");
+        model.addAttribute("activeNav", "accessories");
         return "Admin/admin-accessories";
     }
 
     @PostMapping("/accessories/save")
-    @Transactional
     public String saveAccessory(
             @RequestParam(value = "id", required = false) Long id,
-            @RequestParam("accessoryCode") String accessoryCode,
-            @RequestParam("accessoryName") String accessoryName,
-            @RequestParam("accessoryType") String accessoryType,
+            @RequestParam("productCode") String productCode,
+            @RequestParam("productName") String productName,
             @RequestParam(value = "brandId", required = false) Long brandId,
-            @RequestParam("price") BigDecimal price,
-            @RequestParam(value = "stockQuantity", required = false, defaultValue = "0") Integer stockQuantity,
-            @RequestParam(value = "compatibility", required = false) String compatibility,
-            @RequestParam(value = "imageUrl", required = false) String imageUrl,
+            @RequestParam("basePrice") java.math.BigDecimal basePrice,
+            @RequestParam(value = "stockQuantity", defaultValue = "0") Integer stockQuantity,
+            @RequestParam(value = "configurationSummary", required = false) String configurationSummary,
             @RequestParam(value = "description", required = false) String description,
-            @RequestParam(value = "status", required = false, defaultValue = "true") Boolean status,
-            RedirectAttributes ra) {
+            @RequestParam(value = "status", defaultValue = "true") Boolean status,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
 
-        boolean isNew = (id == null);
-        Accessory acc = isNew
-                ? new Accessory()
-                : accessoryRepository.findById(id)
-                        .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phụ kiện #" + id));
+        try {
+            Accessory accessory = (id != null)
+                    ? accessoryRepository.findById(id).orElse(new Accessory())
+                    : new Accessory();
 
-        acc.setAccessoryCode(accessoryCode.trim().toUpperCase());
-        acc.setAccessoryName(accessoryName.trim());
-        acc.setAccessoryType(accessoryType.trim());
-        acc.setPrice(price != null ? price : BigDecimal.ZERO);
-        acc.setStockQuantity(stockQuantity != null ? Math.max(0, stockQuantity) : 0);
-        acc.setCompatibility(compatibility != null && !compatibility.isBlank() ? compatibility.trim() : null);
-        acc.setImageUrl(imageUrl != null && !imageUrl.isBlank() ? imageUrl.trim() : null);
-        acc.setDescription(description != null && !description.isBlank() ? description.trim() : null);
-        acc.setStatus(Boolean.TRUE.equals(status));
+            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            if (accessory.getId() == null) {
+                accessory.setCreatedAt(now);
+            }
 
-        if (brandId != null) {
-            brandRepository.findById(brandId).ifPresent(acc::setBrand);
-        } else {
-            acc.setBrand(null);
+            String cleanCode = productCode != null ? productCode.trim().toUpperCase() : null;
+            String cleanName = productName != null ? productName.trim() : "";
+
+            accessory.setProductCode(cleanCode);
+            accessory.setProductName(cleanName);
+            accessory.setBrandId(brandId);
+            accessory.setBasePrice(basePrice);
+            accessory.setStockQuantity(stockQuantity != null ? Math.max(0, stockQuantity) : 0);
+            accessory.setConfigurationSummary(configurationSummary != null ? configurationSummary.trim() : null);
+            accessory.setDescription(description != null ? description.trim() : null);
+            accessory.setStatus(status != null ? status : Boolean.TRUE);
+            accessory.setUpdatedAt(now);
+
+            if (accessory.getSlug() == null || accessory.getSlug().isBlank()) {
+                String baseSlug = cleanName.toLowerCase()
+                        .replaceAll("[àáạảãâầấậẩẫăằắặẳẵ]", "a")
+                        .replaceAll("[èéẹẻẽêềếệểễ]", "e")
+                        .replaceAll("[ìíịỉĩ]", "i")
+                        .replaceAll("[òóọỏõôồốộổỗơờớợởỡ]", "o")
+                        .replaceAll("[ùúụủũưừứựửữ]", "u")
+                        .replaceAll("[ỳýỵỷỹ]", "y")
+                        .replaceAll("đ", "d")
+                        .replaceAll("[^a-z0-9\\s-]", "")
+                        .trim()
+                        .replaceAll("\\s+", "-");
+                if (cleanCode != null && !cleanCode.isBlank()) {
+                    baseSlug = baseSlug + "-" + cleanCode.toLowerCase();
+                }
+                accessory.setSlug(baseSlug.isBlank() ? ("accessory-" + System.currentTimeMillis()) : baseSlug);
+            }
+
+            accessoryRepository.save(accessory);
+            redirectAttributes.addFlashAttribute("adminSuccess",
+                    id != null ? "Cập nhật phụ kiện thành công!" : "Thêm phụ kiện thành công!");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("adminError", "Lỗi lưu phụ kiện: " + e.getMessage());
         }
 
-        accessoryRepository.save(acc);
-        ra.addFlashAttribute("adminSuccess",
-                (isNew ? "Đã thêm phụ kiện: " : "Đã cập nhật phụ kiện: ") + acc.getAccessoryName());
         return "redirect:/admin/accessories";
     }
 
     @PostMapping("/accessories/{id}/toggle-status")
-    public String toggleAccessoryStatus(@PathVariable Long id, RedirectAttributes ra) {
-        Accessory acc = accessoryRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phụ kiện #" + id));
-        boolean nextStatus = !Boolean.TRUE.equals(acc.getStatus());
-        acc.setStatus(nextStatus);
-        accessoryRepository.save(acc);
-        ra.addFlashAttribute("adminSuccess",
-                "Phụ kiện \"" + acc.getAccessoryName() + "\" -> " + (nextStatus ? "Hiển thị" : "Đang ẩn"));
+    public String toggleAccessoryStatus(@PathVariable("id") Long id,
+                                        org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
+        accessoryRepository.findById(id).ifPresent(acc -> {
+            boolean current = acc.getStatus() == null || Boolean.TRUE.equals(acc.getStatus());
+            acc.setStatus(!current);
+            acc.setUpdatedAt(java.time.LocalDateTime.now());
+            accessoryRepository.save(acc);
+            redirectAttributes.addFlashAttribute("adminSuccess", "Đã đổi trạng thái hiển thị phụ kiện.");
+        });
         return "redirect:/admin/accessories";
     }
 
     @PostMapping("/accessories/{id}/delete")
-    public String deleteAccessory(@PathVariable Long id, RedirectAttributes ra) {
+    public String deleteAccessory(@PathVariable("id") Long id,
+                                org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
         try {
-            if (!accessoryRepository.existsById(id)) {
-                ra.addFlashAttribute("adminError", "Không tìm thấy phụ kiện #" + id);
-                return "redirect:/admin/accessories";
-            }
             accessoryRepository.deleteById(id);
-            ra.addFlashAttribute("adminSuccess", "Đã xóa phụ kiện #" + id);
-        } catch (Exception ex) {
-            ra.addFlashAttribute("adminError",
-                    "Không thể xóa phụ kiện #" + id + " vì đang phát sinh dữ liệu liên quan.");
+            redirectAttributes.addFlashAttribute("adminSuccess", "Đã xóa phụ kiện.");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("adminError", "Không thể xóa phụ kiện: " + e.getMessage());
         }
         return "redirect:/admin/accessories";
     }
+
+
+
+
 
     @GetMapping("/customers")
     public String customersPage(
@@ -836,73 +1310,638 @@ public class AdminController {
         return "Admin/admin-customer";
     }
 
-    private ProductVariant ensureDefaultVariantForProduct(Product product, boolean isNew) {
-        if (product == null || product.getId() == null) {
-            return null;
+    @GetMapping("/payments")
+    @Transactional(readOnly = true)
+    public String paymentsPage(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "status", required = false, defaultValue = "ALL") String status,
+            @RequestParam(value = "method", required = false, defaultValue = "ALL") String method,
+            Model model) {
+
+        List<Order> allOrders = orderRepository.findAllByOrderByCreatedAtDesc();
+
+        String kw = (keyword != null) ? keyword.trim().toLowerCase() : "";
+        String st = (status != null && !status.isBlank()) ? status.trim().toUpperCase() : "ALL";
+        String mt = (method != null && !method.isBlank()) ? method.trim().toUpperCase() : "ALL";
+
+        List<Order> filteredOrders = allOrders.stream()
+                .filter(o -> "ALL".equals(st) || st.equals(normalizeStatus(o.getOrderStatus())))
+                .filter(o -> "ALL".equals(mt) || mt.equals(detectPaymentMethod(o)))
+                .filter(o -> {
+                    if (kw.isEmpty()) {
+                        return true;
+                    }
+                    String code = o.getOrderCode() != null ? o.getOrderCode().toLowerCase() : "";
+                    String name = o.getRecipientName() != null ? o.getRecipientName().toLowerCase() : "";
+                    String phone = o.getRecipientPhone() != null ? o.getRecipientPhone().toLowerCase() : "";
+                    return code.contains(kw) || name.contains(kw) || phone.contains(kw);
+                })
+                .toList();
+
+        List<Order> paidList = filteredOrders.stream()
+                .filter(o -> isPaidOrderStatus(o.getOrderStatus()))
+                .toList();
+        List<Order> unpaidList = filteredOrders.stream()
+                .filter(o -> !isPaidOrderStatus(o.getOrderStatus()))
+                .toList();
+
+        List<Order> allPaid = allOrders.stream()
+                .filter(o -> isPaidOrderStatus(o.getOrderStatus()))
+                .toList();
+        List<Order> allCancelled = allOrders.stream()
+                .filter(o -> "CANCELLED".equals(normalizeStatus(o.getOrderStatus())))
+                .toList();
+        List<Order> allPending = allOrders.stream()
+                .filter(o -> !isPaidOrderStatus(o.getOrderStatus())
+                        && !"CANCELLED".equals(normalizeStatus(o.getOrderStatus())))
+                .toList();
+
+        Map<Long, String> orderPaymentMethodMap = new HashMap<>();
+        for (Order o : filteredOrders) {
+            if (o.getId() != null) {
+                orderPaymentMethodMap.put(o.getId(), detectPaymentMethod(o));
+            }
         }
 
-        List<ProductVariant> variants = productVariantRepository.findByProductId(product.getId());
+        model.addAttribute("paidPayments", paidList);
+        model.addAttribute("unpaidPayments", unpaidList);
+        model.addAttribute("paymentMethodMap", orderPaymentMethodMap);
+        model.addAttribute("totalPayments", allOrders.size());
+        model.addAttribute("paidAmount", sumTotal(allPaid));
+        model.addAttribute("pendingAmount", sumTotal(allPending));
+        model.addAttribute("cancelledAmount", sumTotal(allCancelled));
+        model.addAttribute("paidCount", allPaid.size());
+        model.addAttribute("pendingCount", allPending.size());
+        model.addAttribute("cancelledCount", allCancelled.size());
+        model.addAttribute("keyword", keyword != null ? keyword.trim() : "");
+        model.addAttribute("selectedStatus", st);
+        model.addAttribute("selectedMethod", mt);
 
-        if (variants == null || variants.isEmpty()) {
-            String baseCode = (product.getProductCode() != null && !product.getProductCode().isBlank())
-                    ? product.getProductCode().trim().toUpperCase()
-                    : "SP-" + product.getId();
+        return "Admin/admin-payments";
+    }
 
-            String sku = baseCode + "-STD";
-            int suffix = 1;
-            while (productVariantRepository.existsBySku(sku)) {
-                sku = baseCode + "-STD-" + suffix++;
-            }
+    @PostMapping("/payments/{id}/status")
+    @Transactional
+    public String updatePaymentOrderStatus(
+            @PathVariable Long id,
+            @RequestParam("orderStatus") String orderStatus,
+            RedirectAttributes ra) {
 
-            ProductVariant defaultVariant = new ProductVariant();
-            defaultVariant.setProduct(product);
-            defaultVariant.setSku(sku);
-            defaultVariant.setVariantName(product.getProductName() + " (Tiêu chuẩn)");
-            defaultVariant.setPriceOverride(product.getBasePrice());
-            defaultVariant.setConfigurationSummary(product.getConfigurationSummary());
-            defaultVariant.setVariantSignature("DEFAULT-" + product.getId() + "-" + sku);
-            defaultVariant.setStatus(Boolean.TRUE.equals(product.getStatus()));
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng #" + id));
 
-            return productVariantRepository.save(defaultVariant);
+        String newStatus = normalizeStatus(orderStatus);
+        String oldStatus = normalizeStatus(order.getOrderStatus());
+
+        if (!java.util.Set.of("PENDING", "CONFIRMED", "SHIPPING", "PAID", "DELIVERED", "COMPLETED", "CANCELLED")
+                .contains(newStatus)) {
+            ra.addFlashAttribute("adminError", "Trạng thái không hợp lệ: " + newStatus);
+            return "redirect:/admin/payments";
         }
 
-        ProductVariant firstVariant = variants.get(0);
-        if (!isNew) {
-            if (firstVariant.getConfigurationSummary() == null || firstVariant.getConfigurationSummary().isBlank()) {
-                firstVariant.setConfigurationSummary(product.getConfigurationSummary());
-            }
-            if (firstVariant.getPriceOverride() == null && product.getBasePrice() != null) {
-                firstVariant.setPriceOverride(product.getBasePrice());
-            }
-            firstVariant.setStatus(Boolean.TRUE.equals(product.getStatus()));
-            firstVariant = productVariantRepository.save(firstVariant);
+        if (newStatus.equals(oldStatus)) {
+            ra.addFlashAttribute("adminError", "Đơn " + order.getOrderCode() + " chưa thay đổi trạng thái.");
+            return "redirect:/admin/payments";
         }
-        return firstVariant;
+
+        boolean delivered = "DELIVERED".equals(oldStatus)
+                || "COMPLETED".equals(oldStatus)
+                || "DELIVERED".equalsIgnoreCase(order.getShippingStatus());
+        boolean collecting = "DELIVERED".equals(newStatus) || "PAID".equals(newStatus);
+
+        if (collecting && !delivered && "COD".equals(detectPaymentMethod(order))) {
+            ra.addFlashAttribute("codWarningCode", order.getOrderCode());
+            ra.addFlashAttribute("codWarningShipping",
+                    "SHIPPING".equals(oldStatus) || "SHIPPING".equalsIgnoreCase(order.getShippingStatus()));
+            return "redirect:/admin/payments";
+        }
+
+        order.setOrderStatus(newStatus);
+        if (!"PAID".equals(newStatus)) {
+            order.setShippingStatus(mapOrderStatusToShippingStatus(newStatus));
+        }
+        orderRepository.save(order);
+
+        String label = switch (newStatus) {
+            case "PAID", "COMPLETED" -> "Đã thanh toán";
+            case "DELIVERED" -> "COD".equals(detectPaymentMethod(order)) ? "Đã thu COD" : "Đã thanh toán";
+            case "CANCELLED" -> "Hủy / Hoàn";
+            default -> "Chờ thanh toán";
+        };
+
+        String message = "Đơn " + order.getOrderCode() + ": " + label;
+        String amount = java.text.NumberFormat.getInstance(java.util.Locale.forLanguageTag("vi-VN"))
+                .format(order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO) + "đ";
+
+        if (!isPaidOrderStatus(oldStatus) && isPaidOrderStatus(newStatus)) {
+            message += ". Đã ghi nhận doanh thu +" + amount;
+        } else if (isPaidOrderStatus(oldStatus) && !isPaidOrderStatus(newStatus)) {
+            message += ". Đã trừ doanh thu -" + amount;
+        }
+
+        ra.addFlashAttribute("adminSuccess", message);
+        return "redirect:/admin/payments";
+    }
+
+
+
+
+    @GetMapping("/stock")
+    @Transactional(readOnly = true)
+    public String listStock(Model model) {
+        List<Product> allProducts = productRepository.findAll();
+
+        int totalImportedUnits = 0;
+        long laptopStockUnits = 0;
+        long accessoryStockUnits = 0;
+
+        for (Product p : allProducts) {
+            int qty = p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0;
+            totalImportedUnits += qty;
+
+            if (isAccessoryProduct(p)) {
+                accessoryStockUnits += qty;
+            } else {
+                laptopStockUnits += qty;
+            }
+        }
+
+        BigDecimal totalImportCapital = allProducts.stream()
+                .map(p -> {
+                    BigDecimal price = p.getBasePrice() != null ? p.getBasePrice() : BigDecimal.ZERO;
+                    int qty = p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0;
+                    return price.multiply(BigDecimal.valueOf(qty));
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        int totalItems = allProducts.size();
+
+        model.addAttribute("products", allProducts);
+        model.addAttribute("stockImports", stockImportRepository.findAllByOrderByImportedAtDesc());
+        model.addAttribute("keyword", "");
+        model.addAttribute("dateFilter", "");
+        model.addAttribute("exactDate", "");
+        model.addAttribute("brands", brandRepository.findAll());
+        model.addAttribute("categories", categoryRepository.findAll());
+        model.addAttribute("totalImportCapital", totalImportCapital);
+        model.addAttribute("totalImportedUnits", totalImportedUnits);
+        model.addAttribute("laptopStockUnits", laptopStockUnits);
+        model.addAttribute("accessoryStockUnits", accessoryStockUnits);
+
+        model.addAttribute("currentPage", 1);
+        model.addAttribute("pageSize", Math.max(1, totalItems));
+        model.addAttribute("totalPages", 1);
+        model.addAttribute("totalItems", totalItems);
+        model.addAttribute("startItem", totalItems == 0 ? 0 : 1);
+        model.addAttribute("endItem", totalItems);
+
+        return "Admin/admin-stock";
+    }
+
+    @GetMapping("/imports")
+    @Transactional(readOnly = true)
+    public String stockImportPage(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "dateFilter", required = false) String dateFilter,
+            @RequestParam(value = "exactDate", required = false) String exactDate,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size,
+            Model model) {
+
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim().toLowerCase() : "";
+        String cleanDateFilter = (dateFilter != null && !dateFilter.isBlank()) ? dateFilter.trim().toLowerCase() : "";
+        String cleanExactDate = (exactDate != null && !exactDate.isBlank()) ? exactDate.trim() : "";
+        int safeSize = (size == 10 || size == 20 || size == 50) ? size : 10;
+
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate parsedExactDate = null;
+        if (!cleanExactDate.isEmpty()) {
+            try {
+                parsedExactDate = java.time.LocalDate.parse(cleanExactDate);
+            } catch (Exception ignored) {
+                parsedExactDate = null;
+            }
+        }
+        final java.time.LocalDate targetExactDate = parsedExactDate;
+
+        List<Product> allProducts = productRepository.findAll();
+
+        int totalImportedUnits = 0;
+        long laptopStockUnits = 0;
+        long accessoryStockUnits = 0;
+
+        for (Product p : allProducts) {
+            int qty = p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0;
+            totalImportedUnits += qty;
+
+            if (isAccessoryProduct(p)) {
+                accessoryStockUnits += qty;
+            } else {
+                laptopStockUnits += qty;
+            }
+        }
+
+        BigDecimal totalImportCapital = allProducts.stream()
+                .map(p -> {
+                    BigDecimal price = p.getBasePrice() != null ? p.getBasePrice() : BigDecimal.ZERO;
+                    int qty = p.getStockQuantity() != null ? Math.max(0, p.getStockQuantity()) : 0;
+                    return price.multiply(BigDecimal.valueOf(qty));
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        List<Product> filteredProducts = allProducts.stream()
+                .filter(p -> {
+                    if (!cleanKeyword.isEmpty()) {
+                        String code = p.getProductCode() != null ? p.getProductCode().toLowerCase() : "";
+                        String name = p.getProductName() != null ? p.getProductName().toLowerCase() : "";
+                        if (!code.contains(cleanKeyword) && !name.contains(cleanKeyword)) {
+                            return false;
+                        }
+                    }
+
+                    java.time.LocalDateTime dt = p.getUpdatedAt() != null ? p.getUpdatedAt() : p.getCreatedAt();
+
+                    if (targetExactDate != null) {
+                        return dt != null && dt.toLocalDate().isEqual(targetExactDate);
+                    }
+
+                    if (!cleanDateFilter.isEmpty()) {
+                        if (dt == null)
+                            return false;
+                        java.time.LocalDate rowDate = dt.toLocalDate();
+                        return switch (cleanDateFilter) {
+                            case "today" -> rowDate.isEqual(today);
+                            case "3d" -> !rowDate.isBefore(today.minusDays(3)) && !rowDate.isAfter(today);
+                            case "7d" -> !rowDate.isBefore(today.minusDays(7)) && !rowDate.isAfter(today);
+                            case "15d" -> !rowDate.isBefore(today.minusDays(15)) && !rowDate.isAfter(today);
+                            default -> true;
+                        };
+                    }
+
+                    return true;
+                })
+                .toList();
+
+        int totalItems = filteredProducts.size();
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / safeSize));
+        int currentPage = Math.min(Math.max(1, page), totalPages);
+
+        int fromIndex = (currentPage - 1) * safeSize;
+        int toIndex = Math.min(fromIndex + safeSize, totalItems);
+        List<Product> pageProducts = (totalItems == 0)
+                ? List.of()
+                : filteredProducts.subList(fromIndex, toIndex);
+
+        model.addAttribute("products", pageProducts);
+        model.addAttribute("stockImports", stockImportRepository.findAllByOrderByImportedAtDesc());
+        model.addAttribute("keyword", keyword != null ? keyword.trim() : "");
+        model.addAttribute("dateFilter", cleanDateFilter);
+        model.addAttribute("exactDate", cleanExactDate);
+        model.addAttribute("brands", brandRepository.findAll());
+        model.addAttribute("categories", categoryRepository.findAll());
+        model.addAttribute("totalImportCapital", totalImportCapital);
+        model.addAttribute("totalImportedUnits", totalImportedUnits);
+        model.addAttribute("laptopStockUnits", laptopStockUnits);
+        model.addAttribute("accessoryStockUnits", accessoryStockUnits);
+
+        model.addAttribute("currentPage", currentPage);
+        model.addAttribute("pageSize", safeSize);
+        model.addAttribute("totalPages", totalPages);
+        model.addAttribute("totalItems", totalItems);
+        model.addAttribute("startItem", totalItems == 0 ? 0 : fromIndex + 1);
+        model.addAttribute("endItem", toIndex);
+
+        return "Admin/admin-stock";
+    }
+
+    @PostMapping("/imports/create-stock")
+    @Transactional
+    public String createNewStockItem(
+            @RequestParam(value = "receiptCode", required = false) String receiptCode,
+            @RequestParam(value = "importDateTime", required = false) String importDateTime,
+            @RequestParam("productCode") String productCode,
+            @RequestParam("productName") String productName,
+            @RequestParam("brandId") Long brandId,
+            @RequestParam("categoryId") Long categoryId,
+            @RequestParam("listPrice") BigDecimal listPrice,
+            @RequestParam("importQuantity") Integer importQuantity,
+            @RequestParam(value = "supplier", required = false) String supplier,
+            RedirectAttributes ra) {
+
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        java.time.LocalDateTime parsedImportedAt = now;
+        if (importDateTime != null && !importDateTime.isBlank()) {
+            try {
+                parsedImportedAt = java.time.LocalDateTime.parse(importDateTime.trim());
+            } catch (Exception ignored) {
+                parsedImportedAt = now;
+            }
+        }
+
+        String cleanCode = productCode != null ? productCode.trim().toUpperCase() : "";
+        String cleanName = productName != null ? productName.trim() : "";
+
+        if (cleanCode.isEmpty() || cleanName.isEmpty()) {
+            ra.addFlashAttribute("adminError", "Mã sản phẩm và tên sản phẩm không được để trống.");
+            return "redirect:/admin/imports";
+        }
+
+        if (productRepository.existsByProductCodeIgnoreCase(cleanCode)) {
+            ra.addFlashAttribute("adminError",
+                    "Mã sản phẩm \"" + cleanCode
+                            + "\" đã tồn tại. Vui lòng dùng chức năng nhập thêm số lượng hoặc đổi mã khác.");
+            return "redirect:/admin/imports";
+        }
+
+        if (productRepository.existsByProductNameIgnoreCase(cleanName)) {
+            ra.addFlashAttribute("adminError",
+                    "Tên sản phẩm \"" + cleanName + "\" đã tồn tại. Vui lòng kiểm tra lại trước khi nhập mới.");
+            return "redirect:/admin/imports";
+        }
+
+        String finalImportCode = (receiptCode != null && !receiptCode.isBlank())
+                ? receiptCode.trim().toUpperCase()
+                : String.valueOf(1000000 + new java.util.Random().nextInt(9000000));
+
+        int qty = Math.max(1, importQuantity != null ? importQuantity : 1);
+        BigDecimal safePrice = (listPrice != null && listPrice.compareTo(BigDecimal.ZERO) >= 0)
+                ? listPrice
+                : BigDecimal.ZERO;
+
+        Product product = new Product();
+        product.setProductCode(cleanCode);
+        product.setProductName(cleanName);
+        product.setSlug(toSlug(cleanName) + "-" + (System.currentTimeMillis() % 10000));
+        product.setBasePrice(safePrice);
+        product.setStockQuantity(qty);
+        product.setStatus(false);
+        product.setCreatedAt(now);
+        product.setUpdatedAt(now);
+
+        brandRepository.findById(brandId).ifPresent(product::setBrand);
+        categoryRepository.findById(categoryId).ifPresent(product::setCategory);
+
+        Product savedProduct = productRepository.save(product);
+
+        String cleanSupplier = null;
+        if (supplier != null && !supplier.isBlank()) {
+            String trimmed = supplier.trim();
+            cleanSupplier = trimmed.length() > 150 ? trimmed.substring(0, 150) : trimmed;
+        }
+
+        StockImport stockImport = new StockImport();
+        stockImport.setImportCode(finalImportCode);
+        stockImport.setProductCode(cleanCode);
+        stockImport.setProduct(savedProduct);
+        stockImport.setImportPrice(safePrice);
+        stockImport.setImportQuantity(qty);
+        stockImport.setSupplier(cleanSupplier);
+        stockImport.setImportedAt(parsedImportedAt);
+        stockImportRepository.save(stockImport);
+
+        ra.addFlashAttribute("adminSuccess",
+                "Đã lưu phiếu nhập #" + finalImportCode + " (" + savedProduct.getProductName() + " - SL: " + qty
+                        + ").");
+        return "redirect:/admin/imports";
+    }
+
+    @PostMapping("/imports/save")
+    @Transactional
+    public String addMoreStock(
+            @RequestParam("productId") Long productId,
+            @RequestParam("importQuantity") Integer importQuantity,
+            RedirectAttributes ra) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm"));
+
+        int currentQty = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
+        int addedQty = importQuantity != null ? Math.max(0, importQuantity) : 0;
+
+        product.setStockQuantity(currentQty + addedQty);
+        product.setUpdatedAt(java.time.LocalDateTime.now());
+        productRepository.save(product);
+
+        ra.addFlashAttribute("adminSuccess",
+                "Đã nhập bổ sung +" + addedQty + " sp cho \"" + product.getProductName() + "\".");
+        return "redirect:/admin/imports";
+    }
+
+    @PostMapping("/admin/stock/update")
+    public String updateStockInline(
+            @RequestParam("productId") Long productId,
+            @RequestParam("stockQuantity") Integer stockQuantity,
+            @RequestParam(value = "basePrice", required = false) BigDecimal basePrice,
+            RedirectAttributes redirectAttributes) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm ID: " + productId));
+
+        product.setStockQuantity(stockQuantity != null ? Math.max(0, stockQuantity) : 0);
+        if (basePrice != null && basePrice.compareTo(BigDecimal.ZERO) >= 0) {
+            product.setBasePrice(basePrice);
+        }
+        productRepository.save(product);
+
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Đã cập nhật tồn kho cho " + product.getProductName());
+        return "redirect:/admin/stock";
+    }
+
+    @Transactional
+    public void syncProductStock(Long productId) {
+        if (productId == null)
+            return;
+
+        productRepository.findById(productId).ifPresent(product -> {
+            product.setUpdatedAt(java.time.LocalDateTime.now());
+            productRepository.save(product);
+        });
+    }
+
+
+
+
+    @PostMapping("/customers/{id}/student-approve")
+    public String approveStudentInCustomer(@PathVariable("id") Long userId,
+                                        org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
+        userRepository.findById(userId).ifPresentOrElse(u -> {
+            u.setStudentStatus("APPROVED");
+            userRepository.save(u);
+            redirectAttributes.addFlashAttribute("adminSuccess",
+                    "Đã duyệt hồ sơ Học sinh – Sinh viên cho tài khoản " + u.getEmail());
+        }, () -> redirectAttributes.addFlashAttribute("adminError", "Không tìm thấy tài khoản #" + userId));
+        return "redirect:/admin/customers";
+    }
+
+    @PostMapping("/customers/{id}/student-reject")
+    public String rejectStudentInCustomer(@PathVariable("id") Long userId,
+                                        org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
+        userRepository.findById(userId).ifPresentOrElse(u -> {
+            u.setStudentStatus("REJECTED");
+            userRepository.save(u);
+            redirectAttributes.addFlashAttribute("adminSuccess",
+                    "Đã từ chối hồ sơ Học sinh – Sinh viên của tài khoản " + u.getEmail());
+        }, () -> redirectAttributes.addFlashAttribute("adminError", "Không tìm thấy tài khoản #" + userId));
+        return "redirect:/admin/customers";
+    }
+
+
+
+    @GetMapping("/vouchers")
+    public String listVouchers(Model model) {
+        List<Voucher> vouchers = voucherRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
+        if (!model.containsAttribute("voucherForm")) {
+            Voucher defaultVoucher = new Voucher();
+            defaultVoucher.setDiscountType("PERCENT");
+            defaultVoucher.setUsedCount(0);
+            defaultVoucher.setStatus(true);
+            defaultVoucher.setStartDate(LocalDateTime.now());
+            defaultVoucher.setEndDate(LocalDateTime.now().plusDays(30));
+            model.addAttribute("voucherForm", defaultVoucher);
+        }
+        model.addAttribute("vouchers", vouchers);
+        model.addAttribute("now", LocalDateTime.now());
+        return "Admin/admin-vouchers";
+    }
+    @PostMapping("/vouchers/save")
+    public String saveVoucher(@ModelAttribute("voucherForm") Voucher form, RedirectAttributes redirectAttributes) {
+        try {
+            String normalizedCode = form.getCode() != null ? form.getCode().trim().toUpperCase(Locale.ROOT) : "";
+            if (normalizedCode.isEmpty()) {
+                throw new IllegalArgumentException("Mã voucher không được để trống.");
+            }
+            if (form.getDiscountValue() == null || form.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Giá trị giảm phải lớn hơn 0.");
+            }
+
+            String discountType = form.getDiscountType() != null
+                    ? form.getDiscountType().trim().toUpperCase(Locale.ROOT)
+                    : "PERCENT";
+            if (!"PERCENT".equals(discountType) && !"FIXED".equals(discountType)) {
+                throw new IllegalArgumentException("Loại giảm giá chỉ hỗ trợ PERCENT hoặc FIXED.");
+            }
+            if ("PERCENT".equals(discountType) && form.getDiscountValue().compareTo(BigDecimal.valueOf(100)) > 0) {
+                throw new IllegalArgumentException("Giảm theo phần trăm không được vượt quá 100%.");
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime start = form.getStartDate() != null ? form.getStartDate() : now;
+            LocalDateTime end = form.getEndDate() != null ? form.getEndDate() : start.plusDays(30);
+            if (end.isBefore(start)) {
+                throw new IllegalArgumentException("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
+            }
+
+            Voucher target;
+            if (form.getId() != null) {
+                target = voucherRepository.findById(form.getId())
+                        .orElseThrow(() -> new IllegalArgumentException("Voucher không tồn tại."));
+                if (!normalizedCode.equalsIgnoreCase(target.getCode())
+                        && voucherRepository.existsByCodeIgnoreCase(normalizedCode)) {
+                    throw new IllegalArgumentException("Mã voucher \"" + normalizedCode + "\" đã tồn tại.");
+                }
+            } else {
+                if (voucherRepository.existsByCodeIgnoreCase(normalizedCode)) {
+                    throw new IllegalArgumentException("Mã voucher \"" + normalizedCode + "\" đã tồn tại.");
+                }
+                target = new Voucher();
+                target.setCreatedAt(now);
+                target.setUsedCount(0);
+            }
+
+            target.setCode(normalizedCode);
+            target.setDescription(form.getDescription() != null ? form.getDescription().trim() : "");
+            target.setDiscountType(discountType);
+            target.setDiscountValue(form.getDiscountValue());
+            target.setMaxDiscountAmount("PERCENT".equals(discountType) ? form.getMaxDiscountAmount() : null);
+            target.setMinOrderAmount(form.getMinOrderAmount() != null ? form.getMinOrderAmount() : BigDecimal.ZERO);
+            target.setUsageLimit(form.getUsageLimit());
+            if (target.getUsedCount() == null) {
+                target.setUsedCount(0);
+            }
+            target.setStartDate(start);
+            target.setEndDate(end);
+            target.setStatus(form.getStatus() != null ? form.getStatus() : Boolean.TRUE);
+            target.setUpdatedAt(now);
+
+            voucherRepository.save(target);
+            redirectAttributes.addFlashAttribute("voucherSuccess",
+                    form.getId() != null ? "Đã cập nhật voucher " + normalizedCode : "Đã tạo voucher " + normalizedCode);
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("voucherError", ex.getMessage());
+            redirectAttributes.addFlashAttribute("voucherForm", form);
+        }
+        return "redirect:/admin/vouchers";
+    }
+    
+    @GetMapping("/vouchers/edit/{id}")
+    public String editVoucherForm(@PathVariable("id") Long id, Model model, RedirectAttributes redirectAttributes) {
+        Voucher voucher = voucherRepository.findById(id).orElse(null);
+        if (voucher == null) {
+            redirectAttributes.addFlashAttribute("voucherError", "Không tìm thấy voucher có ID = " + id);
+            return "redirect:/admin/vouchers";
+        }
+        model.addAttribute("voucherForm", voucher);
+        model.addAttribute("vouchers", voucherRepository.findAll(Sort.by(Sort.Direction.DESC, "id")));
+        model.addAttribute("now", LocalDateTime.now());
+        return "Admin/admin-vouchers";
+    }
+
+    @PostMapping("/vouchers/toggle/{id}")
+    public String toggleStatus(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
+        Voucher voucher = voucherRepository.findById(id).orElse(null);
+        if (voucher != null) {
+            boolean current = Boolean.TRUE.equals(voucher.getStatus());
+            voucher.setStatus(!current);
+            voucher.setUpdatedAt(LocalDateTime.now());
+            voucherRepository.save(voucher);
+            redirectAttributes.addFlashAttribute("voucherSuccess",
+                    "Đã " + (!current ? "kích hoạt" : "tạm khóa") + " voucher " + voucher.getCode());
+        }
+        return "redirect:/admin/vouchers";
+    }
+
+    @PostMapping("/vouchers//delete/{id}")
+    public String deleteVoucher(@PathVariable("id") Long id, RedirectAttributes redirectAttributes) {
+        if (voucherRepository.existsById(id)) {
+            voucherRepository.deleteById(id);
+            redirectAttributes.addFlashAttribute("voucherSuccess", "Đã xóa voucher.");
+        }
+        return "redirect:/admin/vouchers";
+    }
+    
+
+
+    private boolean isPaidOrderStatus(String status) {
+        if (status == null)
+            return false;
+        String s = status.trim().toUpperCase();
+        return "PAID".equals(s) || "DELIVERED".equals(s) || "COMPLETED".equals(s);
+    }
+
+    private String detectPaymentMethod(Order order) {
+        if (order == null)
+            return "COD";
+        String note = order.getShippingNote() != null ? order.getShippingNote().toUpperCase() : "";
+        if (note.contains("VNPAY"))
+            return "VNPAY";
+        if (note.contains("MOMO"))
+            return "MOMO";
+        if (note.contains("BANK") || note.contains("CHUYEN KHOAN") || note.contains("CHUYỂN KHOẢN")) {
+            return "BANK_TRANSFER";
+        }
+        return "COD";
     }
 
     private void saveExtendedDetails(
             Product product,
-            ProductVariant defaultVariant,
             Map<String, String> specMap,
-            String highlights,
-            String introOverview,
-            String detailedReview,
             List<String> imageUrls) {
         if (product == null || product.getId() == null) {
             return;
         }
 
-        // 1. Lưu thông số kỹ thuật vào bảng product_specifications
         if (specMap != null && !specMap.isEmpty()) {
-            SpecificationGroup defaultGroup = specificationGroupRepository
-                    .findFirstByOrderByDisplayOrderAscIdAsc()
-                    .orElseGet(() -> {
-                        SpecificationGroup g = new SpecificationGroup();
-                        g.setGroupName("Thông số kỹ thuật");
-                        g.setDisplayOrder(1);
-                        return specificationGroupRepository.save(g);
-                    });
-
             List<ProductSpecification> existingSpecs = productSpecificationRepository
                     .findAllByProductIdSorted(product.getId());
             if (existingSpecs != null && !existingSpecs.isEmpty()) {
@@ -914,7 +1953,6 @@ public class AdminController {
             for (Map.Entry<String, String> entry : specMap.entrySet()) {
                 ProductSpecification spec = new ProductSpecification();
                 spec.setProduct(product);
-                spec.setGroup(defaultGroup);
                 spec.setSpecName(entry.getKey());
                 spec.setSpecValue(entry.getValue());
                 spec.setHighlight(true);
@@ -923,48 +1961,6 @@ public class AdminController {
             }
         }
 
-        // 2. ProductDescription
-        ProductDescription description = productDescriptionRepository.findByProductId(product.getId())
-                .orElseGet(ProductDescription::new);
-        description.setProduct(product);
-
-        if (product.getConfigurationSummary() != null && !product.getConfigurationSummary().isBlank()) {
-            description.setShortDescription(product.getConfigurationSummary().trim());
-        }
-        description.setIntroductionTitle("Giới thiệu " + product.getProductName());
-
-        if (introOverview != null && !introOverview.trim().isEmpty()) {
-            description.setIntroduction(introOverview.trim());
-        }
-
-        String highlightsJson = toHighlightsJsonArray(highlights);
-        if (highlightsJson != null) {
-            description.setHighlights(highlightsJson);
-        }
-
-        ProductDescription savedDescription = productDescriptionRepository.save(description);
-
-        // 3. ProductDescriptionSection
-        if (detailedReview != null && !detailedReview.trim().isEmpty()) {
-            List<ProductDescriptionSection> existingSections = productDescriptionSectionRepository
-                    .findByProductDescriptionIdOrderByDisplayOrderAscIdAsc(
-                            savedDescription.getId());
-            if (existingSections != null && !existingSections.isEmpty()) {
-                productDescriptionSectionRepository.deleteAll(existingSections);
-                productDescriptionSectionRepository.flush();
-            }
-
-            ProductDescriptionSection section = new ProductDescriptionSection();
-            section.setProductDescription(savedDescription);
-            section.setSectionTitle("Đánh giá chi tiết thiết kế & trải nghiệm thực tế " + product.getProductName());
-            section.setSectionContent(detailedReview.trim());
-            section.setSectionImage((imageUrls != null && !imageUrls.isEmpty()) ? imageUrls.get(0) : null);
-            section.setDisplayOrder(1);
-            productDescriptionSectionRepository.save(section);
-        }
-
-        // 4. Lưu ảnh đại diện (1) + thư viện ảnh phụ góc nhìn khác (2, 3, ...) vào
-        // product_images
         if (imageUrls != null && !imageUrls.isEmpty()) {
             List<ProductImage> existingImages = productImageRepository.findByProductId(product.getId());
             if (existingImages != null && !existingImages.isEmpty()) {
@@ -975,33 +1971,17 @@ public class AdminController {
             for (int i = 0; i < imageUrls.size(); i++) {
                 String url = imageUrls.get(i);
                 boolean isPrimaryImg = (i == 0);
+                String alt = isPrimaryImg
+                        ? product.getProductName() + " - Ảnh đại diện"
+                        : product.getProductName() + " - Góc nhìn chi tiết " + i;
 
                 ProductImage img = new ProductImage();
                 img.setProduct(product);
                 img.setImageUrl(url);
-                img.setAltText(isPrimaryImg
-                        ? product.getProductName() + " - Ảnh đại diện"
-                        : product.getProductName() + " - Góc nhìn chi tiết " + i);
+                img.setAltText(alt);
                 img.setDisplayOrder(i + 1);
                 img.setPrimary(isPrimaryImg);
                 productImageRepository.saveAndFlush(img);
-            }
-
-            // Đồng bộ ảnh đại diện chính cho biến thể mặc định (dùng cho trang chủ)
-            if (defaultVariant != null && defaultVariant.getId() != null) {
-                String mainUrl = imageUrls.get(0);
-                VariantImage primaryVariantImg = variantImageRepository
-                        .findByVariantIdAndPrimaryTrue(defaultVariant.getId())
-                        .orElseGet(() -> {
-                            VariantImage v = new VariantImage();
-                            v.setVariant(defaultVariant);
-                            v.setDisplayOrder(1);
-                            v.setPrimary(true);
-                            return v;
-                        });
-                primaryVariantImg.setImageUrl(mainUrl);
-                primaryVariantImg.setAltText(product.getProductName() + " - Ảnh đại diện");
-                variantImageRepository.save(primaryVariantImg);
             }
         }
     }
@@ -1046,33 +2026,6 @@ public class AdminController {
         return urls;
     }
 
-    private String toHighlightsJsonArray(String rawHighlights) {
-        if (rawHighlights == null || rawHighlights.trim().isEmpty()) {
-            return null;
-        }
-        List<String> items = new ArrayList<>();
-        for (String line : rawHighlights.split("\\r?\\n")) {
-            String cleaned = line.replaceAll("^[-*•]+\\s*", "").trim();
-            if (!cleaned.isEmpty()) {
-                items.add(cleaned);
-            }
-        }
-        if (items.isEmpty()) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < items.size(); i++) {
-            if (i > 0)
-                sb.append(",");
-            String escaped = items.get(i)
-                    .replace("\\", "\\\\")
-                    .replace("\"", "\\\"");
-            sb.append("\"").append(escaped).append("\"");
-        }
-        sb.append("]");
-        return sb.toString();
-    }
-
     private String toSlug(String input) {
         if (input == null)
             return "";
@@ -1097,33 +2050,6 @@ public class AdminController {
                 .filter(v -> v != null && !v.isBlank())
                 .findFirst()
                 .orElse("");
-    }
-
-    private String parseHighlightsJsonToLines(String rawJson) {
-        if (rawJson == null || rawJson.isBlank()) {
-            return "";
-        }
-        String trimmed = rawJson.trim();
-        if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length() >= 2) {
-            String inner = trimmed.substring(1, trimmed.length() - 1).trim();
-            if (inner.isEmpty()) {
-                return "";
-            }
-            // Tách các phần tử chuỗi trong mảng JSON đơn giản
-            String[] parts = inner.split("\"\\s*,\\s*\"");
-            List<String> lines = new ArrayList<>();
-            for (String part : parts) {
-                String unquoted = part.replaceAll("^\"|\"$", "")
-                        .replace("\\\"", "\"")
-                        .replace("\\\\", "\\")
-                        .trim();
-                if (!unquoted.isEmpty()) {
-                    lines.add("- " + unquoted);
-                }
-            }
-            return String.join("\n", lines);
-        }
-        return trimmed;
     }
 
     private Map<String, String> buildSpecMap(
@@ -1196,4 +2122,116 @@ public class AdminController {
                 .replace("\t", "\\t");
     }
 
+    private String toBase64DataUri(MultipartFile file) throws java.io.IOException {
+        String contentType = file.getContentType() != null ? file.getContentType() : "image/webp";
+        String base64 = java.util.Base64.getEncoder().encodeToString(file.getBytes());
+        return "data:" + contentType + ";base64," + base64;
+    }
+
+    private BigDecimal sumRevenueFrom(List<Order> orders, java.time.LocalDateTime from) {
+        return orders.stream()
+                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(from))
+                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private long countByStatus(List<Order> orders, String... statuses) {
+        java.util.Set<String> set = java.util.Set.of(statuses);
+        return orders.stream()
+                .filter(o -> o.getOrderStatus() != null
+                        && set.contains(o.getOrderStatus().toString().trim().toUpperCase()))
+                .count();
+    }
+
+    private String normalizeStatus(Object status) {
+        if (status == null || status.toString().isBlank()) {
+            return "PENDING";
+        }
+        return status.toString().trim().toUpperCase();
+    }
+
+    private boolean isPaidOrderStatus(Object status) {
+        String s = normalizeStatus(status);
+        return s.equals("PAID") || s.equals("DELIVERED") || s.equals("COMPLETED");
+    }
+
+    private BigDecimal sumTotal(List<Order> orders) {
+        return orders.stream()
+                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private String mapOrderStatusToShippingStatus(String status) {
+        return switch (status) {
+            case "CONFIRMED", "PROCESSING", "PACKING", "DA_XAC_NHAN", "CHUAN_BI" -> "PACKING";
+            case "SHIPPING", "IN_TRANSIT", "DANG_GIAO" -> "SHIPPING";
+            case "DELIVERED", "COMPLETED", "DA_GIAO", "GIAO_THANH_CONG" -> "DELIVERED";
+            case "CANCELLED", "CANCELED", "DA_HUY" -> "CANCELLED";
+            default -> "PENDING";
+        };
+    }
+
+    private BigDecimal calculateSuggestedSellPrice(BigDecimal importPrice, double marginRate) {
+        if (importPrice == null || importPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal thousand = BigDecimal.valueOf(1000);
+        BigDecimal divisor = BigDecimal.ONE.subtract(BigDecimal.valueOf(marginRate));
+        return importPrice
+                .divide(divisor, 0, java.math.RoundingMode.HALF_UP)
+                .divide(thousand, 0, java.math.RoundingMode.HALF_UP)
+                .multiply(thousand);
+    }
+
+    private BigDecimal estimateImportPriceFromSellPrice(BigDecimal sellPrice, double marginRate) {
+        if (sellPrice == null || sellPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal thousand = BigDecimal.valueOf(1000);
+        BigDecimal factor = BigDecimal.ONE.subtract(BigDecimal.valueOf(marginRate));
+        return sellPrice
+                .multiply(factor)
+                .divide(thousand, 0, java.math.RoundingMode.HALF_UP)
+                .multiply(thousand);
+    }
+
+    private Object extractDateValue(Object target, String... getterNames) {
+        if (target == null)
+            return null;
+        for (String methodName : getterNames) {
+            try {
+                var m = target.getClass().getMethod(methodName);
+                Object val = m.invoke(target);
+                if (val != null)
+                    return val;
+            } catch (ReflectiveOperationException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private boolean isAccessoryProduct(Product p) {
+        if (p == null)
+            return false;
+        String code = p.getProductCode() != null ? p.getProductCode().trim().toUpperCase() : "";
+        if (code.startsWith("ACC-")) {
+            return true;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (p.getProductName() != null) {
+            sb.append(" ").append(p.getProductName().toLowerCase());
+        }
+        if (p.getCategory() != null) {
+            Object rawCatText = extractDateValue(p.getCategory(),
+                    "getCategoryName", "getName", "getSlug", "getCode");
+            if (rawCatText != null) {
+                sb.append(" ").append(rawCatText.toString().toLowerCase());
+            }
+        }
+        String label = sb.toString();
+        return label.contains("phụ kiện") || label.contains("phu kien")
+                || label.contains("accessory") || label.contains("chuột")
+                || label.contains("bàn phím") || label.contains("tai nghe")
+                || label.contains("balo") || label.contains("sạc");
+    }
 }

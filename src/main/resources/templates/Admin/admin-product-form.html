@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Thêm sản phẩm mới | Electronics Admin</title>
+    <title th:text="${product.id != null ? 'Chỉnh sửa sản phẩm | Electronics Admin' : 'Thêm sản phẩm mới | Electronics Admin'}">Thêm sản phẩm mới | Electronics Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
@@ -16,7 +16,8 @@
                 ELECTRONICS<span class="text-blue-600">.ADMIN</span>
             </a>
             <span class="text-zinc-300">/</span>
-            <span class="text-xs font-bold uppercase tracking-wider text-zinc-600">
+            <span class="text-xs font-bold uppercase tracking-wider text-zinc-600"
+                  th:text="${product.id != null ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}">
                 Thêm sản phẩm mới
             </span>
         </div>
@@ -33,14 +34,17 @@
         <div class="bg-white border border-zinc-200">
             <div class="px-6 py-4 border-b border-zinc-200 flex items-center justify-between">
                 <div>
-                    <h1 class="text-lg font-bold tracking-tight text-zinc-950">
+                    <h1 class="text-lg font-bold tracking-tight text-zinc-950"
+                        th:text="${product.id != null ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}">
                         Thêm sản phẩm mới
                     </h1>
                     <p class="text-xs text-zinc-500 mt-0.5">
                         Nhập thông tin sản phẩm, số lượng tồn kho ban đầu, 12 thông số kỹ thuật, bài giới thiệu và hình ảnh hiển thị.
                     </p>
                 </div>
-                <span class="px-2.5 py-1 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                <span class="px-2.5 py-1 text-xs font-semibold border"
+                      th:classappend="${product.id != null ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-blue-50 text-blue-700 border-blue-200'}"
+                      th:text="${product.id != null ? 'Chỉnh sửa' : 'Tạo mới'}">
                     Tạo mới
                 </span>
             </div>
@@ -48,12 +52,64 @@
             <form th:action="@{/admin/products/save}"
                   th:object="${product}"
                   method="post"
+                  enctype="multipart/form-data"
                   class="p-6 space-y-7 text-xs">
 
                 <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                 <input type="hidden" th:field="*{id}"/>
 
                 <!-- 1. THÔNG TIN CƠ BẢN -->
+                <!-- Khối chọn mặt hàng từ danh sách nhập kho -->
+                <div th:if="${stockProducts != null and !#lists.isEmpty(stockProducts)}"
+                    class="bg-blue-50/70 border border-blue-200 p-4 mb-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div>
+                            <label for="stockSourceSelect" class="block text-xs font-extrabold uppercase tracking-wider text-blue-950">
+                                <i class="fa-solid fa-warehouse mr-1.5 text-blue-600"></i>
+                                Chọn từ danh sách nhập kho (Giá niêm yết & tồn kho)
+                            </label>
+                            <p class="text-[11px] text-blue-700 mt-0.5">
+                                Chọn hàng đã nhập kho để tự điền mã SP, tên, giá niêm yết, hãng, danh mục và số lượng tồn.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="text"
+                                id="stockFilterInput"
+                                oninput="filterStockOptions(this.value)"
+                                onkeydown="handleStockFilterKeydown(event)"
+                                placeholder="Lọc mã SP hoặc tên..."
+                                class="h-10 px-3 bg-white border border-blue-300 text-xs focus:border-blue-600 focus:outline-none w-full sm:w-44">
+
+                            <button type="button"
+                                    onclick="applyStockFilter()"
+                                    class="h-10 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer">
+                                Lọc
+                            </button>
+
+                            <button type="button"
+                                    onclick="clearStockFilter()"
+                                    class="h-10 px-3 bg-white hover:bg-zinc-100 text-zinc-700 border border-blue-300 text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer">
+                                Xóa lọc
+                            </button>
+
+                            <select id="stockSourceSelect"
+                                    th:data-base-url="@{/admin/products/new}"
+                                    onchange="handleStockSelectChange(this)"
+                                    class="h-10 px-3 bg-white border border-blue-300 text-xs font-semibold text-zinc-900 focus:border-blue-600 focus:outline-none min-w-[260px]">
+                                <option value="">-- Chọn hàng từ danh sách nhập kho --</option>
+                                <option th:each="sp : ${stockProducts}"
+                                        th:value="${sp.id}"
+                                        th:selected="${product != null and product.id != null and product.id == sp.id}"
+                                        th:text="${(sp.productCode != null ? sp.productCode : 'SP') + ' - ' + (sp.productName != null ? sp.productName : '') + ' (Giá: ' + (sp.basePrice != null ? #numbers.formatDecimal(sp.basePrice, 0, 'POINT', 0, 'COMMA') : '0') + ' đ)'}">
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <input type="hidden" th:field="*{id}" />
+                
                 <section class="space-y-4">
                     <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-950 pb-2 border-b border-zinc-200">
                         1. Thông tin cơ bản & định danh
@@ -65,11 +121,11 @@
                                 Mã sản phẩm / Model <span class="text-red-600">*</span>
                             </label>
                             <input id="productCode"
-                                   type="text"
-                                   th:field="*{productCode}"
-                                   required
-                                   placeholder="VD: G614PM-TS147W"
-                                   class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none font-mono">
+                                type="text"
+                                th:field="*{productCode}"
+                                required
+                                placeholder="VD: G614PM-TS147W"
+                                class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none font-mono">
                         </div>
 
                         <div>
@@ -77,10 +133,10 @@
                                 Slug URL
                             </label>
                             <input id="slug"
-                                   type="text"
-                                   th:field="*{slug}"
-                                   placeholder="Để trống để tự động tạo từ tên sản phẩm"
-                                   class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                                type="text"
+                                th:field="*{slug}"
+                                placeholder="Để trống để tự động tạo từ tên sản phẩm"
+                                class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
                         </div>
                     </div>
 
@@ -89,11 +145,11 @@
                             Tên sản phẩm <span class="text-red-600">*</span>
                         </label>
                         <input id="productName"
-                               type="text"
-                               th:field="*{productName}"
-                               required
-                               placeholder="VD: ASUS ROG Strix G16 G614PM-TS147W"
-                               class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                            type="text"
+                            th:field="*{productName}"
+                            required
+                            placeholder="VD: ASUS ROG Strix G16 G614PM-TS147W"
+                            class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -133,21 +189,43 @@
 
                         <div>
                             <label for="basePrice" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                                Giá cơ bản (VNĐ)
+                                Giá bán (VNĐ)
                             </label>
                             <input id="basePrice"
-                                   type="number"
-                                   step="1000"
-                                   min="0"
-                                   th:field="*{basePrice}"
-                                   placeholder="57990000"
-                                   class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+                                type="number"
+                                step="1000"
+                                min="0"
+                                th:field="*{basePrice}"
+                                placeholder="21990000"
+                                oninput="handleBasePriceInput(this.value)"
+                                class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+
+                            <div class="mt-2 flex items-center gap-1.5">
+                                <input id="costPriceCalcInput"
+                                    type="number"
+                                    step="1000"
+                                    min="0"
+                                    placeholder="Giá nhập (VD: 20000000)"
+                                    oninput="updateSuggestedSellPrices(this.value)"
+                                    class="w-full h-8 px-2.5 bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-zinc-950 focus:outline-none text-[11px] tabular-nums">
+                                <button type="button"
+                                        onclick="applySuggestedPrice15()"
+                                        title="Áp dụng mức gợi ý +15% vào ô Giá bán"
+                                        class="h-8 px-2.5 bg-zinc-100 hover:bg-blue-600 hover:text-white text-zinc-700 border border-zinc-300 text-[10px] font-bold uppercase tracking-wider shrink-0 transition-colors cursor-pointer">
+                                    Dùng +15%
+                                </button>
+                            </div>
+
+                            <p id="priceSuggestionText"
+                            class="text-[11px] text-zinc-500 mt-1.5 leading-snug tabular-nums">
+                                Nhập giá nhập để xem gợi ý giá bán (+12% và +15%).
+                            </p>
                         </div>
 
                         <div>
                             <label for="stockQuantity" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                                <span th:text="${product.id != null ? 'Tồn kho hiện tại (máy)' : 'Số lượng '}">
-                                    Số lượng nhập kho 
+                                <span th:text="${product.id != null ? 'Tồn kho hiện tại (máy)' : 'Số lượng'}">
+                                    Số lượng nhập kho
                                 </span>
                             </label>
                             <input id="stockQuantity"
@@ -155,11 +233,11 @@
                                 name="stockQuantity"
                                 min="0"
                                 step="1"
-                                th:value="${product.id != null ? (stockQuantity != null ? stockQuantity : 0) : (stockQuantity != null ? stockQuantity : 0)}"
+                                th:value="${currentStockQty != null ? currentStockQty : (stockQuantity != null ? stockQuantity : 0)}"
                                 placeholder="0"
                                 class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums font-mono">
                             <p class="text-[11px] text-zinc-500 mt-1"
-                            th:text="${product.id != null ? 'Đang hiển thị số máy tồn kho thực tế trong DB (0 = hết hàng). Có thể chỉnh trực tiếp tại đây.' : 'Nhập số lượng sản phẩm nhập về kho để lưu vào cơ sở dữ liệu.'}">
+                            th:text="${product.id != null ? 'Số lượng tồn kho hiện tại (máy)' : 'Số lượng nhập kho'}">
                                 Nhập số lượng sản phẩm nhập về kho để lưu vào cơ sở dữ liệu.
                             </p>
                         </div>
@@ -186,10 +264,10 @@
                             Cấu hình tóm tắt (dùng cho thẻ sản phẩm & tìm kiếm)
                         </label>
                         <input id="configurationSummary"
-                               type="text"
-                               th:field="*{configurationSummary}"
-                               placeholder="VD: Ryzen 9 8940HX | RTX 5070 8GB | 16GB DDR5 | 1TB SSD | 16.0 QHD+ 240Hz"
-                               class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                            type="text"
+                            th:field="*{configurationSummary}"
+                            placeholder="VD: Ryzen 9 8940HX | RTX 5070 8GB | 16GB DDR5 | 1TB SSD | 16.0 QHD+ 240Hz"
+                            class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
                     </div>
                 </section>
 
@@ -317,8 +395,8 @@
                                       name="specDisplayTech"
                                       th:text="${specDisplayTech}"
                                       placeholder="ROG Nebula Display IPS 240Hz
-                                                    Độ phủ màu 100% DCI-P3, độ sáng 500 nits
-                                                    Thời gian phản hồi 3ms"
+                                        Độ phủ màu 100% DCI-P3, độ sáng 500 nits
+                                        Thời gian phản hồi 3ms"
                                       class="w-full p-2.5 border border-zinc-300 focus:border-zinc-950 focus:outline-none"></textarea>
                         </div>
 
@@ -374,36 +452,22 @@
                     </div>
 
                     <div>
-                        <label for="introOverview" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                            Giới thiệu tổng quan sản phẩm
+                        <label for="description" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
+                            Mô tả sản phẩm
                         </label>
-                        <textarea id="introOverview"
-                                  rows="4"
-                                  name="introOverview"
-                                  th:text="${introOverview}"
-                                  placeholder="Mô tả tổng quan thiết kế, sức mạnh xử lý, tản nhiệt, màn hình..."
-                                  class="w-full p-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none"></textarea>
-                    </div>
-
-                    <div>
-                        <label for="detailedReview" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                            Đánh giá chi tiết thiết kế & trải nghiệm thực tế
-                        </label>
-                        <textarea id="detailedReview"
-                                  rows="6"
-                                  name="detailedReview"
-                                  th:text="${detailedReview}"
-                                  placeholder="1. Thiết kế và độ hoàn thiện: ...
-                                                2. Hiệu năng xử lý thực tế: ...
-                                                3. Màn hình, bàn phím và thời lượng sử dụng: ..."
-                                  class="w-full p-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none"></textarea>
+                        <textarea id="description"
+                                rows="4"
+                                name="description"
+                                th:text="${description}"
+                                placeholder="Mô tả tổng quan hoặc nội dung mô tả chính lưu vào cột description..."
+                                class="w-full p-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none"></textarea>
                     </div>
                 </section>
 
                 <!-- 4. HÌNH ẢNH ĐẠI DIỆN TRANG CHỦ & THƯ VIỆN ẢNH PHỤ -->
                 <section class="space-y-4">
                     <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-950 pb-2 border-b border-zinc-200">
-                        4. Hình ảnh đại diện trang chủ & thư viện ảnh phụ (góc nhìn khác)
+                        4. Hình ảnh đại diện trang chủ & thư viện ảnh phụ (lưu tại <code>uploads/img/</code>)
                     </h2>
 
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
@@ -413,9 +477,9 @@
                             </label>
                             <div class="aspect-square w-full bg-zinc-100 border border-zinc-300 flex items-center justify-center overflow-hidden">
                                 <img id="primaryImagePreview"
-                                     th:src="${primaryImageUrl != null and !#strings.isEmpty(primaryImageUrl) ? primaryImageUrl : ''}"
+                                     th:src="${primaryImageUrl == null or #strings.isEmpty(primaryImageUrl) ? '' : (#strings.startsWith(primaryImageUrl, 'http') ? primaryImageUrl : '/uploads/img/' + #strings.replace(primaryImageUrl, '/uploads/img/', ''))}"
                                      alt="Xem trước ảnh đại diện"
-                                     th:class="${primaryImageUrl != null and !#strings.isEmpty(primaryImageUrl) ? 'w-full h-full object-cover' : 'hidden w-full h-full object-cover'}"
+                                     th:class="${primaryImageUrl != null and !#strings.isEmpty(primaryImageUrl) ? 'w-full h-full object-contain bg-white' : 'hidden w-full h-full object-contain bg-white'}"
                                      onerror="this.classList.add('hidden'); document.getElementById('primaryImagePlaceholder').classList.remove('hidden');">
                                 <span id="primaryImagePlaceholder"
                                       th:class="${primaryImageUrl != null and !#strings.isEmpty(primaryImageUrl) ? 'hidden text-[11px] text-zinc-400 text-center px-2' : 'text-[11px] text-zinc-400 text-center px-2'}">
@@ -425,34 +489,65 @@
                         </div>
 
                         <div class="sm:col-span-9 space-y-4">
-                            <div>
-                                <label for="primaryImageUrl" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                                    URL ảnh đại diện hiển thị trên trang chủ <span class="text-blue-600">(Ảnh chính #1)</span>
-                                </label>
-                                <input id="primaryImageUrl"
-                                       type="text"
-                                       name="primaryImageUrl"
-                                       th:value="${primaryImageUrl}"
-                                       oninput="updatePrimaryPreview(this.value)"
-                                       placeholder="/images/products/g614pm-main.jpg hoặc https://..."
-                                       class="w-full h-10 px-3 border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                            <!-- Ảnh đại diện -->
+                            <div class="p-3 bg-zinc-50 border border-zinc-200 space-y-3">
+                                <div>
+                                    <label for="primaryImageFile" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
+                                        Tải lên ảnh đại diện (.webp, .png, .jpg) <span class="text-blue-600">(Ảnh chính #1)</span>
+                                    </label>
+                                    <input id="primaryImageFile"
+                                           type="file"
+                                           name="primaryImageFile"
+                                           accept=".webp,.png,.jpg,.jpeg,image/webp,image/png,image/jpeg"
+                                           onchange="previewUploadedPrimaryFile(this)"
+                                           class="w-full text-xs text-zinc-700 file:mr-3 file:py-2 file:px-3 file:border-0 file:text-xs file:font-bold file:uppercase file:bg-zinc-950 file:text-white hover:file:bg-blue-600 cursor-pointer">
+                                </div>
+
+                                <div>
+                                    <label for="primaryImageUrl" class="block font-bold uppercase tracking-wider text-zinc-600 mb-1">
+                                        Hoặc tên file có sẵn trong <code>uploads/img/</code>
+                                    </label>
+                                    <input id="primaryImageUrl"
+                                           type="text"
+                                           name="primaryImageUrl"
+                                           th:value="${primaryImageUrl}"
+                                           oninput="updatePrimaryPreview(this.value)"
+                                           placeholder="VD: G16G614PM-TS147W.webp"
+                                           class="w-full h-9 px-3 bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none font-mono">
+                                </div>
                             </div>
 
-                            <div>
-                                <label for="galleryImageUrls" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-                                    Thư viện ảnh phụ — góc nhìn khác (mỗi dòng hoặc cách nhau bởi dấu phẩy)
-                                </label>
-                                <textarea id="galleryImageUrls"
-                                          rows="3"
-                                          name="galleryImageUrls"
-                                          th:text="${galleryImageUrls}"
-                                          oninput="renderGalleryPreview(this.value)"
-                                          placeholder="/images/products/g614pm-angle-2.jpg
-                                                        /images/products/g614pm-angle-3.jpg
-                                                        /images/products/g614pm-angle-4.jpg"
-                                          class="w-full p-2.5 border border-zinc-300 focus:border-zinc-950 focus:outline-none"></textarea>
-                                <p class="text-[11px] text-zinc-500 mt-1">
-                                    Ảnh chính lưu <code>is_primary = true, display_order = 1</code>; các ảnh phụ lưu <code>is_primary = false, display_order = 2, 3, ...</code> cho thumbnail & thư viện ảnh thực tế.
+                            <!-- Thư viện ảnh phụ -->
+                            <div class="p-3 bg-zinc-50 border border-zinc-200 space-y-3">
+                                <div>
+                                    <label for="galleryImageFiles" class="block font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
+                                        Tải lên thêm ảnh phụ — góc nhìn khác (chọn nhiều file cùng lúc)
+                                    </label>
+                                    <input id="galleryImageFiles"
+                                           type="file"
+                                           name="galleryImageFiles"
+                                           multiple
+                                           accept=".webp,.png,.jpg,.jpeg,image/webp,image/png,image/jpeg"
+                                           onchange="refreshAllGalleryPreviews()"
+                                           class="w-full text-xs text-zinc-700 file:mr-3 file:py-2 file:px-3 file:border-0 file:text-xs file:font-bold file:uppercase file:bg-zinc-800 file:text-white hover:file:bg-blue-600 cursor-pointer">
+                                </div>
+
+                                <div>
+                                    <label for="galleryImageUrls" class="block font-bold uppercase tracking-wider text-zinc-600 mb-1">
+                                        Danh sách ảnh phụ hiện có (mỗi dòng 1 tên file — bấm nút × ở khung xem trước bên dưới để xóa)
+                                    </label>
+                                    <textarea id="galleryImageUrls"
+                                              rows="3"
+                                              name="galleryImageUrls"
+                                              th:text="${galleryImageUrls}"
+                                              oninput="refreshAllGalleryPreviews()"
+                                              placeholder="G16G614PM-angle-2.webp
+                                                            G16G614PM-angle-3.webp"
+                                              class="w-full p-2.5 bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none font-mono"></textarea>
+                                </div>
+
+                                <p class="text-[11px] text-zinc-500">
+                                    Ảnh chính lưu tên file vào DB với <code>is_primary = true, display_order = 1</code>; các ảnh phụ lưu <code>is_primary = false, display_order = 2, 3, ...</code> trong <code>uploads/img/</code>.
                                 </p>
                             </div>
 
@@ -468,68 +563,272 @@
 
                 <!-- Actions -->
                 <div class="pt-5 border-t border-zinc-200 flex items-center justify-end gap-3">
+                    <button type="submit"
+                            th:formaction="@{/admin/products/preview}"
+                            formtarget="_blank"
+                            formnovalidate
+                            class="h-10 px-4 border border-blue-600 bg-blue-50/70 hover:bg-blue-600 text-blue-700 hover:text-white font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors">
+                        <i class="fa-regular fa-eye"></i>
+                        <span>Xem trước giao diện</span>
+                    </button>
                     <a th:href="@{/admin/products}"
                        class="h-10 px-4 border border-zinc-300 hover:border-zinc-950 text-zinc-700 font-bold uppercase tracking-wider inline-flex items-center">
                         Hủy
                     </a>
                     <button type="submit"
                             class="h-10 px-5 bg-zinc-950 hover:bg-blue-600 text-white font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>Tạo sản phẩm</span>
+                        <i class="fa-solid" th:classappend="${product.id != null ? 'fa-floppy-disk' : 'fa-plus'}"></i>
+                        <span th:text="${product.id != null ? 'Lưu thay đổi' : 'Tạo sản phẩm'}">Tạo sản phẩm</span>
                     </button>
                 </div>
             </form>
         </div>
+
     </main>
-</body>
-<script>
-    function updatePrimaryPreview(url) {
-        const img = document.getElementById('primaryImagePreview');
-        const placeholder = document.getElementById('primaryImagePlaceholder');
-        if (!img || !placeholder) return;
-        const trimmed = (url || '').trim();
-        if (!trimmed) {
-            img.src = '';
-            img.classList.add('hidden');
-            placeholder.classList.remove('hidden');
-            return;
+
+    <script>
+        function resolveImageSrc(raw) {
+            const val = (raw || '').trim();
+            if (!val) return '';
+            if (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('blob:')) {
+                return val;
+            }
+            const cleanName = val.replace(/^\/?uploads\/img\//, '');
+            return '/uploads/img/' + cleanName;
         }
-        img.src = trimmed;
-        img.classList.remove('hidden');
-        placeholder.classList.add('hidden');
-    }
-
-    function renderGalleryPreview(rawValue) {
-        const grid = document.getElementById('galleryPreviewGrid');
-        if (!grid) return;
-        const urls = (rawValue || '')
-            .split(/[,\r\n]+/)
-            .map(s => s.trim())
-            .filter(Boolean);
-
-        if (urls.length === 0) {
-            grid.innerHTML = '<div class="col-span-full text-[11px] text-zinc-400">Chưa có ảnh phụ nào được nhập.</div>';
-            return;
+    
+        function updatePrimaryPreview(url) {
+            const img = document.getElementById('primaryImagePreview');
+            const placeholder = document.getElementById('primaryImagePlaceholder');
+            if (!img || !placeholder) return;
+            const resolved = resolveImageSrc(url);
+            if (!resolved) {
+                img.src = '';
+                img.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                return;
+            }
+            img.src = resolved;
+            img.classList.remove('hidden');
+            placeholder.classList.add('hidden');
         }
-
-        grid.innerHTML = urls.map((url, idx) => `
-            <div class="border border-zinc-200 bg-zinc-50 p-1.5 flex flex-col items-center">
-                <div class="aspect-[4/3] w-full bg-white flex items-center justify-center overflow-hidden">
-                    <img src="${url}"
-                         alt="Ảnh phụ ${idx + 2}"
-                         class="w-full h-full object-contain"
-                         onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] text-red-500 px-1 text-center\\'>Lỗi tải ảnh</span>'">
+    
+        function previewUploadedPrimaryFile(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                updatePrimaryPreview(URL.createObjectURL(file));
+                const urlInput = document.getElementById('primaryImageUrl');
+                if (urlInput) {
+                    urlInput.value = file.name;
+                }
+            }
+        }
+    
+        function removeExistingGalleryItem(indexToRemove) {
+            const textarea = document.getElementById('galleryImageUrls');
+            if (!textarea) return;
+            const list = textarea.value.split(/[,\r\n]+/).map(s => s.trim()).filter(Boolean);
+            list.splice(indexToRemove, 1);
+            textarea.value = list.join('\n');
+            refreshAllGalleryPreviews();
+        }
+    
+        function refreshAllGalleryPreviews() {
+            const grid = document.getElementById('galleryPreviewGrid');
+            const textarea = document.getElementById('galleryImageUrls');
+            const fileInput = document.getElementById('galleryImageFiles');
+            if (!grid) return;
+    
+            const existingUrls = textarea
+                ? textarea.value.split(/[,\r\n]+/).map(s => s.trim()).filter(Boolean)
+                : [];
+    
+            const newFiles = (fileInput && fileInput.files) ? Array.from(fileInput.files) : [];
+    
+            if (existingUrls.length === 0 && newFiles.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-[11px] text-zinc-400">Chưa có ảnh phụ nào.</div>';
+                return;
+            }
+    
+            let order = 2;
+            const existingHtml = existingUrls.map((url, idx) => `
+                <div class="relative border border-zinc-200 bg-zinc-50 p-1.5 flex flex-col items-center group">
+                    <button type="button"
+                            onclick="removeExistingGalleryItem(${idx})"
+                            title="Xóa ảnh phụ này"
+                            class="absolute top-1 right-1 w-5 h-5 bg-red-600 text-white text-[10px] rounded-full opacity-85 hover:opacity-100 flex items-center justify-center">
+                        ×
+                    </button>
+                    <div class="aspect-[4/3] w-full bg-white flex items-center justify-center overflow-hidden">
+                        <img src="${resolveImageSrc(url)}"
+                             alt="Ảnh phụ #${order}"
+                             class="w-full h-full object-contain"
+                             onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] text-red-500 px-1 text-center\\'>Lỗi tải ảnh</span>'">
+                    </div>
+                    <span class="mt-1 text-[10px] font-medium text-zinc-600 truncate w-full text-center" title="${url}">#${order++} • ${url}</span>
                 </div>
-                <span class="mt-1 text-[10px] font-medium text-zinc-600 truncate w-full text-center">Ảnh phụ #${idx + 2}</span>
-            </div>
-        `).join('');
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        const galleryEl = document.getElementById('galleryImageUrls');
-        if (galleryEl) {
-            renderGalleryPreview(galleryEl.value);
+            `).join('');
+    
+            const newFilesHtml = newFiles.map(file => `
+                <div class="border border-blue-300 bg-blue-50/40 p-1.5 flex flex-col items-center">
+                    <div class="aspect-[4/3] w-full bg-white flex items-center justify-center overflow-hidden">
+                        <img src="${URL.createObjectURL(file)}"
+                             alt="${file.name}"
+                             class="w-full h-full object-contain">
+                    </div>
+                    <span class="mt-1 text-[10px] font-semibold text-blue-700 truncate w-full text-center" title="${file.name}">#${order++} (Mới) • ${file.name}</span>
+                </div>
+            `).join('');
+    
+            grid.innerHTML = existingHtml + newFilesHtml;
         }
-    });
-</script>
+    
+        document.addEventListener('DOMContentLoaded', refreshAllGalleryPreviews);
+    </script>
+
+
+    <script>
+        function handleStockSelectChange(selectEl) {
+            if (!selectEl || !selectEl.value) return;
+            const baseUrl = selectEl.getAttribute('data-base-url') || '/admin/products/new';
+            const separator = baseUrl.includes('?') ? '&' : '?';
+            window.location.href = `${baseUrl}${separator}fromStockId=${encodeURIComponent(selectEl.value)}`;
+        }
+
+        function filterStockOptions(rawQuery) {
+            const q = (rawQuery || '').trim().toLowerCase();
+            const selectEl = document.getElementById('stockSourceSelect');
+            if (!selectEl) return;
+
+            let firstMatchIndex = -1;
+            Array.from(selectEl.options).forEach((opt, index) => {
+                if (index === 0) return;
+                const label = (opt.textContent || '').toLowerCase();
+                const isMatch = !q || label.includes(q);
+                opt.hidden = !isMatch;
+                if (isMatch && firstMatchIndex === -1) {
+                    firstMatchIndex = index;
+                }
+            });
+
+            // Nếu đang lọc và option đang chọn bị ẩn thì tự chuyển về option đầu tiên khớp (hoặc placeholder)
+            if (q && selectEl.selectedIndex > 0 && selectEl.options[selectEl.selectedIndex].hidden) {
+                selectEl.selectedIndex = firstMatchIndex !== -1 ? firstMatchIndex : 0;
+            }
+        }
+
+        function applyStockFilter() {
+            const inputEl = document.getElementById('stockFilterInput');
+            filterStockOptions(inputEl ? inputEl.value : '');
+        }
+
+        function clearStockFilter() {
+            const inputEl = document.getElementById('stockFilterInput');
+            if (inputEl) {
+                inputEl.value = '';
+                inputEl.focus();
+            }
+            filterStockOptions('');
+        }
+
+        function handleStockFilterKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                event.stopPropagation();
+                applyStockFilter();
+            }
+        }
+    </script>
+
+    <script>
+        function handleStockSelectChange(selectEl) {
+            if (!selectEl || !selectEl.value) return;
+            const baseUrl = selectEl.getAttribute('data-base-url') || '/admin/products/new';
+            const separator = baseUrl.includes('?') ? '&' : '?';
+            window.location.href = `${baseUrl}${separator}fromStockId=${encodeURIComponent(selectEl.value)}`;
+        }
+
+        function filterStockOptions(rawQuery) {
+            const q = (rawQuery || '').trim().toLowerCase();
+            const selectEl = document.getElementById('stockSourceSelect');
+            if (!selectEl) return;
+
+            let firstMatchIndex = -1;
+            Array.from(selectEl.options).forEach((opt, index) => {
+                if (index === 0) return;
+                const label = (opt.textContent || '').toLowerCase();
+                const isMatch = !q || label.includes(q);
+                opt.hidden = !isMatch;
+                if (isMatch && firstMatchIndex === -1) {
+                    firstMatchIndex = index;
+                }
+            });
+
+            if (q && selectEl.selectedIndex > 0 && selectEl.options[selectEl.selectedIndex].hidden) {
+                selectEl.selectedIndex = firstMatchIndex !== -1 ? firstMatchIndex : 0;
+            }
+        }
+
+        function applyStockFilter() {
+            const inputEl = document.getElementById('stockFilterInput');
+            filterStockOptions(inputEl ? inputEl.value : '');
+        }
+
+        function clearStockFilter() {
+            const inputEl = document.getElementById('stockFilterInput');
+            if (inputEl) {
+                inputEl.value = '';
+                inputEl.focus();
+            }
+            filterStockOptions('');
+        }
+
+        function handleStockFilterKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                event.stopPropagation();
+                applyStockFilter();
+            }
+        }
+
+        let latestSuggested15 = (() => {
+            const hintEl = document.getElementById('priceSuggestionText');
+            const initVal = hintEl ? parseFloat(hintEl.getAttribute('data-default-sell15')) : NaN;
+            return Number.isFinite(initVal) && initVal > 0 ? Math.round(initVal / 1000) * 1000 : null;
+        })();
+
+        function formatVnd(num) {
+            if (!Number.isFinite(num) || num <= 0) return '0đ';
+            return Math.round(num).toLocaleString('vi-VN') + 'đ';
+        }
+
+        function updateSuggestedSellPrices(rawCost) {
+            const hintEl = document.getElementById('priceSuggestionText');
+            if (!hintEl) return;
+
+            const cost = parseFloat(rawCost);
+            if (!Number.isFinite(cost) || cost <= 0) {
+                latestSuggested15 = null;
+                hintEl.textContent = 'Nhập giá nhập hợp lệ (> 0) để xem gợi ý giá bán +12% và +15%.';
+                return;
+            }
+
+            const sell12 = Math.round((cost / (1 - 0.12)) / 1000) * 1000;
+            const sell15 = Math.round((cost / (1 - 0.15)) / 1000) * 1000;
+            latestSuggested15 = sell15;
+
+            hintEl.innerHTML =
+                `Gợi ý từ giá nhập <strong>${formatVnd(cost)}</strong>: ` +
+                `bán <strong>${formatVnd(sell12)}</strong> (+12%) – ` +
+                `<strong class="text-blue-600">${formatVnd(sell15)}</strong> (+15%, chừa đệm khuyến mãi/voucher).`;
+        }
+
+        function applySuggestedPrice15() {
+            const basePriceInput = document.getElementById('basePrice');
+            if (!basePriceInput || !latestSuggested15) return;
+            basePriceInput.value = latestSuggested15;
+            basePriceInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    </script>
+</body>
 </html>

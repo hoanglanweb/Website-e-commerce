@@ -23,14 +23,25 @@
 
     <div class="flex flex-1 min-h-0">
         <!-- Sidebar -->
-        <aside th:replace="~{Admin/fragments/admin-sidebar :: sidebar('customers')}"></aside>    
+        <aside th:replace="~{Admin/fragments/admin-sidebar :: sidebar('customers')}"></aside>
 
         <!-- Main Content -->
         <main class="flex-1 p-6 space-y-6">
+            <div th:if="${adminSuccess}"
+                 class="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2">
+                <i class="fa-solid fa-circle-check"></i>
+                <span th:text="${adminSuccess}">Thành công</span>
+            </div>
+            <div th:if="${adminError}"
+                 class="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span th:text="${adminError}">Có lỗi xảy ra</span>
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                     <h1 class="text-xl font-bold text-zinc-950">Danh sách Khách hàng</h1>
-                    <p class="text-xs text-zinc-500 mt-0.5">Quản lý tài khoản người dùng đã đăng ký trên hệ thống</p>
+                    <p class="text-xs text-zinc-500 mt-0.5">Quản lý tài khoản người dùng và xét duyệt hồ sơ Học sinh – Sinh viên</p>
                 </div>
 
                 <!-- Ô tìm kiếm theo tên / email / SĐT -->
@@ -38,8 +49,8 @@
                     <input type="text"
                            name="keyword"
                            th:value="${keyword}"
-                           placeholder="Tìm tên, email, SĐT..."
-                           class="h-9 px-3 text-xs bg-white border border-zinc-300 focus:outline-none focus:border-zinc-950 w-56">
+                           placeholder="Tìm tên, email, SĐT, MSSV..."
+                           class="h-9 px-3 text-xs bg-white border border-zinc-300 focus:outline-none focus:border-zinc-950 w-60">
                     <button type="submit"
                             class="h-9 px-3.5 bg-zinc-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors">
                         Tìm
@@ -50,7 +61,8 @@
             <section class="bg-white border border-zinc-200">
                 <div class="px-4 py-3 border-b border-zinc-200 flex items-center justify-between">
                     <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-700">Tài khoản hệ thống</h2>
-                    <span class="text-xs font-semibold text-zinc-500" th:text="'Tổng: ' + ${#lists.size(customers)} + ' tài khoản'">Tổng: 0 tài khoản</span>
+                    <span class="text-xs font-semibold text-zinc-500"
+                          th:text="'Tổng: ' + ${customers != null ? #lists.size(customers) : 0} + ' tài khoản'">Tổng: 0 tài khoản</span>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -59,25 +71,71 @@
                             <tr>
                                 <th class="py-3 px-4">ID</th>
                                 <th class="py-3 px-4">Họ tên</th>
-                                <th class="py-3 px-4">Email</th>
-                                <th class="py-3 px-4">Số điện thoại</th>
+                                <th class="py-3 px-4">Email &amp; SĐT</th>
                                 <th class="py-3 px-4">Vai trò</th>
+                                <th class="py-3 px-4 text-right">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-100">
-                            <tr th:if="${#lists.isEmpty(customers)}">
+                            <tr th:if="${customers == null or #lists.isEmpty(customers)}">
                                 <td colspan="5" class="py-8 px-4 text-center text-zinc-400">
                                     Chưa có dữ liệu khách hàng
                                 </td>
                             </tr>
-                            <tr th:each="u : ${customers}" class="hover:bg-zinc-50">
+
+                            <tr th:each="u : ${customers}"
+                                th:with="st=${u.studentStatus != null ? #strings.toUpperCase(u.studentStatus) : 'NONE'},
+                                         isApprovedStudent=${st == 'APPROVED'},
+                                         hasStudent=${st == 'PENDING' or st == 'APPROVED' or st == 'REJECTED'}"
+                                class="hover:bg-zinc-50 align-middle">
                                 <td class="py-3 px-4 font-mono" th:text="${u.id}">1</td>
-                                <td class="py-3 px-4 font-semibold text-zinc-900" th:text="${u.fullName}">Nguyễn Văn A</td>
-                                <td class="py-3 px-4 text-zinc-700" th:text="${u.email}">user@example.com</td>
-                                <td class="py-3 px-4 text-zinc-600" th:text="${u.phone != null ? u.phone : '-'}">-</td>
+
+                                <td class="py-3 px-4">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-semibold text-zinc-900" th:text="${u.fullName}">Nguyễn Văn A</span>
+                                        <span th:if="${isApprovedStudent}"
+                                              title="Đã xác thực là Học sinh / Sinh viên"
+                                              class="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                            <span>Sinh viên</span>
+                                        </span>
+                                        <span th:if="${st == 'PENDING'}"
+                                              class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                                            <i class="fa-solid fa-clock"></i>
+                                            <span>Chờ duyệt SV</span>
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <td class="py-3 px-4 text-zinc-700">
+                                    <div th:text="${u.email}">user@example.com</div>
+                                    <div class="text-[11px] text-zinc-500 mt-0.5" th:text="${u.phone != null ? u.phone : '-'}">-</div>
+                                </td>
+
                                 <td class="py-3 px-4">
                                     <span class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 font-semibold text-[11px]"
                                           th:text="${u.role != null ? u.role : 'USER'}">USER</span>
+                                </td>
+
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
+                                    <button th:if="${hasStudent}"
+                                            type="button"
+                                            th:data-user-id="${u.id}"
+                                            th:data-account-email="${u.email}"
+                                            th:data-full-name="${u.studentFullName != null and !#strings.isEmpty(u.studentFullName) ? u.studentFullName : u.fullName}"
+                                            th:data-school-email="${u.schoolEmail != null ? u.schoolEmail : ''}"
+                                            th:data-student-code="${u.studentCode != null ? u.studentCode : ''}"
+                                            th:data-school-name="${u.schoolName != null ? u.schoolName : ''}"
+                                            th:data-course-year="${u.courseYear != null ? u.courseYear : ''}"
+                                            th:data-major="${u.major != null ? u.major : ''}"
+                                            th:data-card-image="${u.studentCardImage != null ? u.studentCardImage : ''}"
+                                            th:data-status="${st}"
+                                            onclick="openStudentDetailModal(this)"
+                                            class="h-7 px-3 border border-zinc-300 hover:border-zinc-950 bg-white text-zinc-800 hover:text-zinc-950 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors">
+                                        <i class="fa-regular fa-id-card text-blue-600"></i>
+                                        <span>Chi tiết</span>
+                                    </button>
+                                    <span th:unless="${hasStudent}" class="text-[11px] text-zinc-300">—</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -86,5 +144,167 @@
             </section>
         </main>
     </div>
+
+    <!-- Modal Chi tiết & Duyệt hồ sơ Học sinh - Sinh viên -->
+    <div id="studentDetailModal"
+         onclick="if(event.target === this) closeStudentDetailModal()"
+         class="fixed inset-0 z-50 hidden bg-zinc-950/70 p-4 flex items-center justify-center">
+        <div class="bg-white border border-zinc-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
+            <div class="px-6 py-4 border-b border-zinc-200 flex items-center justify-between sticky top-0 bg-white z-10">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="text-sm font-extrabold uppercase tracking-wider text-zinc-950">
+                        Chi tiết hồ sơ Học sinh – Sinh viên
+                    </h2>
+                    <span id="modalStudentBadge"
+                          class="px-2 py-0.5 text-[10px] font-bold border"></span>
+                </div>
+                <button type="button" onclick="closeStudentDetailModal()" class="text-zinc-400 hover:text-zinc-950 p-1">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-zinc-50 border border-zinc-200 p-4">
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Họ và tên</span>
+                        <strong id="modalStuFullName" class="text-zinc-950 text-sm">—</strong>
+                    </div>
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Mã số sinh viên (MSSV)</span>
+                        <strong id="modalStuCode" class="font-mono text-zinc-950 text-sm">—</strong>
+                    </div>
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Email trường</span>
+                        <strong id="modalStuSchoolEmail" class="font-mono text-blue-600">—</strong>
+                    </div>
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Tài khoản đăng nhập</span>
+                        <strong id="modalStuAccountEmail" class="text-zinc-700">—</strong>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <span class="text-[11px] text-zinc-500 block">Trường đang học</span>
+                        <strong id="modalStuSchoolName" class="text-zinc-900">—</strong>
+                    </div>
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Khóa học</span>
+                        <strong id="modalStuCourse" class="text-zinc-900">—</strong>
+                    </div>
+                    <div>
+                        <span class="text-[11px] text-zinc-500 block">Ngành học</span>
+                        <strong id="modalStuMajor" class="text-zinc-900">—</strong>
+                    </div>
+                </div>
+
+                <!-- Hình ảnh thẻ sinh viên -->
+                <div>
+                    <span class="block font-bold uppercase tracking-wider text-zinc-700 mb-2">
+                        Hình ảnh thẻ học sinh / sinh viên
+                    </span>
+                    <div id="modalStuCardBox"
+                         class="border border-zinc-200 bg-zinc-100 p-4 flex items-center justify-center min-h-[200px]">
+                        <img id="modalStuCardImg" src="" alt="Ảnh thẻ sinh viên"
+                             onerror="this.onerror=null; this.src='/uploads/img/H1M-014VN.webp';"
+                             class="max-h-72 object-contain border border-zinc-200 bg-white">
+                        <span id="modalStuNoCard" class="hidden text-zinc-400">Chưa tải lên ảnh thẻ</span>
+                    </div>
+                </div>
+
+                <!-- Nút Duyệt / Từ chối (submit sẽ tải lại trang) -->
+                <div class="pt-4 border-t border-zinc-200 flex flex-wrap items-center justify-end gap-2.5">
+                    <form id="approveStudentForm" method="post" class="inline">
+                        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                        <button id="btnApproveStudent" type="submit"
+                                class="h-9 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Duyệt sinh viên</span>
+                        </button>
+                    </form>
+
+                    <form id="rejectStudentForm" method="post" class="inline"
+                          onsubmit="return confirm('Xác nhận từ chối hồ sơ Học sinh – Sinh viên này?');">
+                        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                        <button id="btnRejectStudent" type="submit"
+                                class="h-9 px-4 border border-rose-300 hover:border-rose-500 bg-white hover:bg-rose-50 text-rose-600 font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-xmark"></i>
+                            <span>Từ chối</span>
+                        </button>
+                    </form>
+
+                    <button type="button" onclick="closeStudentDetailModal()"
+                            class="h-9 px-4 border border-zinc-300 hover:border-zinc-950 text-zinc-700 font-semibold">
+                        Đóng
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openStudentDetailModal(btn) {
+            const d = btn.dataset;
+            const userId = d.userId;
+
+            document.getElementById('modalStuFullName').textContent = d.fullName || '—';
+            document.getElementById('modalStuCode').textContent = d.studentCode || '—';
+            document.getElementById('modalStuSchoolEmail').textContent = d.schoolEmail || '—';
+            document.getElementById('modalStuAccountEmail').textContent = d.accountEmail || '—';
+            document.getElementById('modalStuSchoolName').textContent = d.schoolName || '—';
+            document.getElementById('modalStuCourse').textContent = d.courseYear || '—';
+            document.getElementById('modalStuMajor').textContent = d.major || '—';
+
+            const status = (d.status || 'PENDING').toUpperCase();
+            const badge = document.getElementById('modalStudentBadge');
+            badge.className = 'px-2 py-0.5 text-[10px] font-bold border';
+            if (status === 'APPROVED') {
+                badge.textContent = 'ĐÃ DUYỆT SV';
+                badge.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+            } else if (status === 'REJECTED') {
+                badge.textContent = 'ĐÃ TỪ CHỐI';
+                badge.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+            } else {
+                badge.textContent = 'CHỜ DUYỆT';
+                badge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+            }
+
+            const imgEl = document.getElementById('modalStuCardImg');
+            const noCardEl = document.getElementById('modalStuNoCard');
+            if (d.cardImage && d.cardImage.trim() !== '') {
+                imgEl.src = d.cardImage.trim();
+                imgEl.classList.remove('hidden');
+                noCardEl.classList.add('hidden');
+            } else {
+                imgEl.src = '';
+                imgEl.classList.add('hidden');
+                noCardEl.classList.remove('hidden');
+            }
+
+            const approveForm = document.getElementById('approveStudentForm');
+            const rejectForm = document.getElementById('rejectStudentForm');
+            approveForm.action = `/admin/customers/${userId}/student-approve`;
+            rejectForm.action = `/admin/customers/${userId}/student-reject`;
+
+            const btnApprove = document.getElementById('btnApproveStudent');
+            const btnReject = document.getElementById('btnRejectStudent');
+            btnApprove.disabled = (status === 'APPROVED');
+            btnApprove.classList.toggle('opacity-40', status === 'APPROVED');
+            btnApprove.classList.toggle('cursor-not-allowed', status === 'APPROVED');
+
+            btnReject.disabled = (status === 'REJECTED');
+            btnReject.classList.toggle('opacity-40', status === 'REJECTED');
+            btnReject.classList.toggle('cursor-not-allowed', status === 'REJECTED');
+
+            document.getElementById('studentDetailModal').classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeStudentDetailModal() {
+            document.getElementById('studentDetailModal').classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeStudentDetailModal();
+        });
+    </script>
 </body>
 </html>

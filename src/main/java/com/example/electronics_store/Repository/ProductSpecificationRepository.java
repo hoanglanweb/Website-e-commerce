@@ -14,9 +14,8 @@ public interface ProductSpecificationRepository extends JpaRepository<ProductSpe
 
     @Query("""
         SELECT ps FROM ProductSpecification ps
-        JOIN FETCH ps.group g
         WHERE ps.product.id = :productId
-        ORDER BY g.displayOrder ASC, ps.displayOrder ASC
+        ORDER BY ps.displayOrder ASC, ps.id ASC
     """)
     List<ProductSpecification> findAllByProductIdSorted(@Param("productId") Long productId);
 }

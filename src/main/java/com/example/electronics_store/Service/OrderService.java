@@ -13,27 +13,32 @@ import com.example.electronics_store.Model.CartItemDTO;
 import com.example.electronics_store.Model.CheckoutDTO;
 import com.example.electronics_store.Model.Order;
 import com.example.electronics_store.Model.OrderItem;
-import com.example.electronics_store.Model.ProductVariant;
+import com.example.electronics_store.Model.Payment;
+import com.example.electronics_store.Model.Product;
 import com.example.electronics_store.Model.User;
 import com.example.electronics_store.Repository.OrderRepository;
-import com.example.electronics_store.Repository.ProductVariantRepository;
+import com.example.electronics_store.Repository.PaymentRepository;
+import com.example.electronics_store.Repository.ProductRepository;
 import com.example.electronics_store.Repository.UserRepository;
 
 @Service
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
-    private final ProductVariantRepository productVariantRepository;
+    private final ProductRepository productRepository;
     private final CartService cartService;
 
     public OrderService(OrderRepository orderRepository,
-            UserRepository userRepository,
-            ProductVariantRepository productVariantRepository,
-            CartService cartService) {
+                        PaymentRepository paymentRepository,
+                        UserRepository userRepository,
+                        ProductRepository productRepository,
+                        CartService cartService) {
         this.orderRepository = orderRepository;
+        this.paymentRepository = paymentRepository;
         this.userRepository = userRepository;
-        this.productVariantRepository = productVariantRepository;
+        this.productRepository = productRepository;
         this.cartService = cartService;
     }
 
@@ -58,6 +63,9 @@ public class OrderService {
         }
 
         BigDecimal totalAmount = cartService.getTotalAmount(userEmail);
+        String paymentMethod = (dto.getPaymentMethod() != null && !dto.getPaymentMethod().isBlank())
+                ? dto.getPaymentMethod().trim()
+                : "COD";
 
         Order order = new Order();
         order.setOrderCode(generateOrderCode());
@@ -66,23 +74,27 @@ public class OrderService {
         order.setRecipientPhone(dto.getRecipientPhone().trim());
         order.setShippingAddress(dto.getShippingAddress().trim());
         order.setNote(dto.getNote() != null ? dto.getNote().trim() : null);
-        order.setPaymentMethod(dto.getPaymentMethod() != null ? dto.getPaymentMethod() : "COD");
+        order.setPaymentMethod(paymentMethod);
         order.setPaymentStatus("UNPAID");
         order.setOrderStatus("PENDING");
         order.setTotalAmount(totalAmount);
 
         for (CartItemDTO itemDto : cartItems) {
-            ProductVariant variant = productVariantRepository.findById(itemDto.getVariantId())
+            Long targetProductId = itemDto.getProductId();
+            if (targetProductId == null) {
+                throw new IllegalArgumentException("Thiếu mã sản phẩm trong giỏ hàng: " + itemDto.getProductName());
+            }
+
+            Product product = productRepository.findById(targetProductId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Sản phẩm không còn tồn tại: " + itemDto.getProductName()));
 
             OrderItem orderItem = new OrderItem();
             orderItem.setOrder(order);
-            orderItem.setProduct(variant.getProduct());
-            orderItem.setVariant(variant);
-            orderItem.setProductName(itemDto.getProductName());
-            orderItem.setVariantName(itemDto.getVariantName());
-            orderItem.setSku(itemDto.getSku());
+            orderItem.setProduct(product);
+            orderItem.setProductName(product.getProductName() != null ? product.getProductName() : itemDto.getProductName());
+            orderItem.setVariantName(product.getConfigurationSummary());
+            orderItem.setSku(product.getProductCode() != null ? product.getProductCode() : itemDto.getSku());
             orderItem.setUnitPrice(itemDto.getUnitPrice());
             orderItem.setQuantity(itemDto.getQuantity());
             orderItem.setSubtotal(itemDto.getSubtotal());
@@ -92,7 +104,16 @@ public class OrderService {
 
         Order savedOrder = orderRepository.save(order);
 
-        // Xóa giỏ hàng sau khi tạo đơn hàng thành công
+        Payment payment = new Payment();
+        payment.setTransactionCode(generateTransactionCode());
+        payment.setUser(user);
+        payment.setOrderId(savedOrder.getId());
+        payment.setPaymentMethod(paymentMethod);
+        payment.setAmount(savedOrder.getTotalAmount());
+        payment.setPaymentStatus("PENDING");
+        payment.setPaidAt(LocalDateTime.now());
+        paymentRepository.save(payment);
+
         cartService.clearCart(userEmail);
 
         return savedOrder;
@@ -113,5 +134,11 @@ public class OrderService {
         String datePart = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         int randomPart = ThreadLocalRandom.current().nextInt(1000, 9999);
         return "ORD-" + datePart + "-" + randomPart;
+    }
+
+    private String generateTransactionCode() {
+        String datePart = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        int randomPart = ThreadLocalRandom.current().nextInt(100000, 999999);
+        return "PAY-" + datePart + "-" + randomPart;
     }
 }

@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản lý voucher | Electronics Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-zinc-50 text-zinc-950 antialiased min-h-screen flex flex-col">
+
+    <!-- Topbar -->
+    <header class="bg-white border-b border-zinc-200 h-16 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30">
+        <div class="flex items-center gap-3 sm:gap-4">
+            <a th:href="@{/admin}" class="text-base sm:text-lg font-extrabold tracking-tight uppercase">
+                ELECTRONICS<span class="text-blue-600">.ADMIN</span>
+            </a>
+            <span class="text-zinc-300">/</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-zinc-600">
+                Quản lý voucher
+            </span>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <a th:href="@{/}"
+               target="_blank"
+               class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-950 transition-colors">
+                <i class="fa-solid fa-up-right-from-square text-[11px]"></i>
+                <span>Xem cửa hàng</span>
+            </a>
+            <a th:href="@{/admin}"
+               class="text-xs font-semibold uppercase tracking-wider text-zinc-600 hover:text-zinc-950 inline-flex items-center gap-1.5 transition-colors">
+                <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                <span>Bảng điều khiển</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Toast thông báo -->
+    <div th:if="${voucherSuccess != null}"
+         id="adminToast"
+         class="fixed bottom-5 right-5 z-50 bg-zinc-950 text-white px-5 py-3.5 rounded-lg shadow-lg border border-zinc-800 flex items-center gap-3 text-sm transition-opacity duration-300">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span th:text="${voucherSuccess}">Cập nhật voucher thành công</span>
+    </div>
+
+    <div th:if="${voucherError != null}"
+         id="adminErrorToast"
+         class="fixed bottom-5 right-5 z-50 bg-rose-600 text-white px-5 py-3.5 rounded-lg shadow-lg text-sm flex items-center gap-3 transition-opacity duration-300">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span th:text="${voucherError}"></span>
+    </div>
+
+    <!-- Khung thân: Sidebar trái + Nội dung phải -->
+    <div class="flex-1 flex min-h-0">
+        <aside th:replace="~{Admin/fragments/admin-sidebar :: sidebar('vouchers')}"></aside>
+
+        <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6"
+              th:with="voucherList=${vouchers != null ? vouchers : #lists.emptyList()}">
+
+            <!-- Tiêu đề trang + Nút tạo mới -->
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight text-zinc-950">
+                        Danh sách mã voucher
+                    </h1>
+                    <p class="text-xs text-zinc-500 mt-1">
+                        Quản lý mã giảm giá theo phần trăm (PERCENT) hoặc số tiền cố định (FIXED), giới hạn lượt dùng và thời gian hiệu lực.
+                    </p>
+                </div>
+
+              
+            </div>
+
+            <!-- Thẻ thống kê tổng quan -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white border border-zinc-200 p-4">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Tổng số voucher</div>
+                    <div class="text-2xl font-extrabold text-zinc-950 mt-1 tabular-nums"
+                         th:text="${#lists.size(voucherList)}">0</div>
+                </div>
+
+                <div class="bg-white border border-zinc-200 p-4">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Đang hoạt động</div>
+                    <div id="activeVoucherStat" class="text-2xl font-extrabold text-zinc-950 mt-1 tabular-nums">0</div>
+                </div>
+
+                <div class="bg-white border border-zinc-200 p-4">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Đang tạm khóa</div>
+                    <div id="disabledVoucherStat" class="text-2xl font-extrabold text-zinc-950 mt-1 tabular-nums">0</div>
+                </div>
+
+                <div class="bg-white border border-zinc-200 p-4">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600">Tổng lượt đã dùng</div>
+                    <div id="totalUsedCountStat" class="text-2xl font-extrabold text-blue-600 mt-1 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <!-- Thanh tìm kiếm nhanh & lọc trạng thái -->
+            <div class="bg-white border border-zinc-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="voucherQuickSearch" class="font-bold uppercase tracking-wider text-zinc-700">
+                        <i class="fa-solid fa-ticket text-blue-600 mr-1"></i>Tìm mã nhanh:
+                    </label>
+                    <input type="text"
+                           id="voucherQuickSearch"
+                           placeholder="Nhập mã hoặc mô tả (VD: WELCOME10...)"
+                           class="h-8 px-3 bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-zinc-950 focus:outline-none w-64 font-mono">
+                    <select id="voucherStatusFilter"
+                            class="h-8 px-2.5 text-xs font-semibold bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-zinc-950 focus:outline-none">
+                        <option value="ALL">Tất cả trạng thái</option>
+                        <option value="ACTIVE">Hoạt động</option>
+                        <option value="EXPIRED">Hết hạn</option>
+                        <option value="DISABLED">Tạm khóa</option>
+                    </select>
+                    <button type="button"
+                            id="clearVoucherFilterBtn"
+                            class="h-8 px-2.5 border border-zinc-300 bg-white hover:border-zinc-950 text-zinc-600 hover:text-zinc-950 font-semibold">
+                        Đặt lại
+                    </button>
+                </div>
+                <div class="text-[11px] text-zinc-500 font-mono" id="voucherFilterHint"></div>
+            </div>
+
+            <!-- Lưới 2 cột: Form Tạo/Sửa (5 cột) + Bảng danh sách (7 cột) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+                <!-- Form Tạo / Cập nhật Voucher -->
+                <div class="xl:col-span-5 bg-white border border-zinc-200 p-5"
+                     th:if="${voucherForm != null}">
+                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-zinc-200">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-950"
+                            th:text="${voucherForm.id != null} ? 'Cập nhật voucher #' + ${voucherForm.id} : 'Tạo voucher mới'">
+                            Tạo voucher mới
+                        </h2>
+                        <a th:if="${voucherForm.id != null}"
+                           th:href="@{/admin/vouchers}"
+                           class="text-[11px] font-semibold text-blue-600 hover:underline">
+                            Hủy sửa
+                        </a>
+                    </div>
+
+                    <form th:action="@{/admin/vouchers/save}" th:object="${voucherForm}" method="post" class="space-y-3.5 text-xs">
+                        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                        <input type="hidden" th:field="*{id}"/>
+
+                        <div>
+                            <label class="block font-bold text-zinc-700 mb-1">Mã voucher *</label>
+                            <input id="adminVoucherCodeInput"
+                                   type="text"
+                                   th:field="*{code}"
+                                   required
+                                   placeholder="VD: WELCOME10, SALE200K"
+                                   class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none uppercase font-mono">
+                        </div>
+
+                        <div>
+                            <label class="block font-bold text-zinc-700 mb-1">Mô tả</label>
+                            <input type="text"
+                                   th:field="*{description}"
+                                   placeholder="VD: Giảm 10% tối đa 500.000đ cho đơn từ 2 triệu"
+                                   class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Loại giảm *</label>
+                                <select th:field="*{discountType}"
+                                        class="w-full h-9 px-2.5 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none">
+                                    <option value="PERCENT">Phần trăm (%)</option>
+                                    <option value="FIXED">Số tiền cố định (đ)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Giá trị giảm *</label>
+                                <input type="number"
+                                       step="0.01"
+                                       min="0.01"
+                                       th:field="*{discountValue}"
+                                       required
+                                       class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Giảm tối đa (đ)</label>
+                                <input type="number"
+                                       step="1"
+                                       min="0"
+                                       th:field="*{maxDiscountAmount}"
+                                       placeholder="Áp dụng cho %"
+                                       class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+                            </div>
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Đơn tối thiểu (đ)</label>
+                                <input type="number"
+                                       step="1"
+                                       min="0"
+                                       th:field="*{minOrderAmount}"
+                                       placeholder="0"
+                                       class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-bold text-zinc-700 mb-1">Giới hạn lượt sử dụng</label>
+                            <input type="number"
+                                   min="1"
+                                   th:field="*{usageLimit}"
+                                   placeholder="Để trống nếu không giới hạn"
+                                   class="w-full h-9 px-3 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none tabular-nums">
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Ngày bắt đầu *</label>
+                                <input type="datetime-local"
+                                       name="startDate"
+                                       th:value="${voucherForm.startDate != null ? #temporals.format(voucherForm.startDate, 'yyyy-MM-dd''T''HH:mm') : ''}"
+                                       required
+                                       class="w-full h-9 px-2.5 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none text-[11px]">
+                            </div>
+                            <div>
+                                <label class="block font-bold text-zinc-700 mb-1">Ngày kết thúc *</label>
+                                <input type="datetime-local"
+                                       name="endDate"
+                                       th:value="${voucherForm.endDate != null ? #temporals.format(voucherForm.endDate, 'yyyy-MM-dd''T''HH:mm') : ''}"
+                                       required
+                                       class="w-full h-9 px-2.5 bg-zinc-50 focus:bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none text-[11px]">
+                            </div>
+                        </div>
+
+                        <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                            <input type="checkbox"
+                                   th:field="*{status}"
+                                   class="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-600">
+                            <span class="font-semibold text-zinc-800">Kích hoạt mã voucher</span>
+                        </label>
+
+                        <button type="submit"
+                                class="w-full h-10 bg-zinc-950 hover:bg-blue-600 text-white text-xs font-bold uppercase tracking-wider transition-colors">
+                            <span th:text="${voucherForm.id != null} ? 'Lưu thay đổi' : 'Tạo voucher'">Tạo voucher</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Danh sách Voucher -->
+                <section class="xl:col-span-7 bg-white border border-zinc-200 overflow-hidden">
+                    <div class="px-4 py-3 border-b bg-zinc-50 border-zinc-200 flex items-center justify-between text-xs">
+                        <span class="font-bold uppercase tracking-wider text-zinc-900">Bảng mã khuyến mãi</span>
+                        <span class="font-mono text-[11px] text-zinc-600"
+                              id="voucherCountBadge"
+                              th:text="${#lists.size(voucherList) + ' mã'}">0 mã</span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                            <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold uppercase tracking-wider text-zinc-600">
+                                <th class="py-3 px-4">Mã voucher</th>
+                                <th class="py-3 px-4">Mức giảm</th>
+                                <th class="py-3 px-4">Đơn tối thiểu</th>
+                                <th class="py-3 px-4">Lượt dùng</th>
+                                <th class="py-3 px-4">Hiệu lực</th>
+                                <th class="py-3 px-4">Trạng thái</th>
+                                <th class="py-3 px-4 text-right">Thao tác</th>
+                            </tr>
+                            </thead>
+                            <tbody class="divide-y divide-zinc-100">
+                            <tr th:each="v : ${voucherList}"
+                                th:with="isEnabled=${v.status == true},
+                                         isExpired=${now != null and v.endDate != null and now.isAfter(v.endDate)},
+                                         rowState=${!isEnabled ? 'DISABLED' : (isExpired ? 'EXPIRED' : 'ACTIVE')}"
+                                th:attr="data-code=${v.code},
+                                         data-desc=${v.description},
+                                         data-state=${rowState},
+                                         data-used=${v.usedCount != null ? v.usedCount : 0}"
+                                class="voucher-row hover:bg-zinc-50/80">
+                                <td class="py-3.5 px-4">
+                                    <div class="font-mono font-bold text-zinc-950 whitespace-nowrap" th:text="${v.code}">WELCOME10</div>
+                                    <div class="text-[11px] text-zinc-500 max-w-[180px] truncate"
+                                         th:text="${v.description}" th:title="${v.description}"></div>
+                                </td>
+                                <td class="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                                    <span th:if="${v.discountType == 'PERCENT'}" class="font-bold text-blue-600">
+                                        <span th:text="${#numbers.formatDecimal(v.discountValue, 0, 'POINT', 0, 'COMMA')}">10</span>%
+                                    </span>
+                                    <span th:unless="${v.discountType == 'PERCENT'}" class="font-bold text-blue-600"
+                                          th:text="${#numbers.formatDecimal(v.discountValue, 0, 'POINT', 0, 'COMMA')} + 'đ'">
+                                        200.000đ
+                                    </span>
+                                    <div th:if="${v.maxDiscountAmount != null}" class="text-[10px] text-zinc-500"
+                                         th:text="'Tối đa ' + ${#numbers.formatDecimal(v.maxDiscountAmount, 0, 'POINT', 0, 'COMMA')} + 'đ'">
+                                    </div>
+                                </td>
+                                <td class="py-3.5 px-4 tabular-nums text-zinc-700 whitespace-nowrap"
+                                    th:text="${v.minOrderAmount != null ? #numbers.formatDecimal(v.minOrderAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
+                                    0đ
+                                </td>
+                                <td class="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                                    <span th:text="${v.usedCount != null ? v.usedCount : 0}">0</span>
+                                    <span>/</span>
+                                    <span th:text="${v.usageLimit != null ? v.usageLimit : '∞'}">∞</span>
+                                </td>
+                                <td class="py-3.5 px-4 text-[11px] text-zinc-600 whitespace-nowrap">
+                                    <div>Từ: <span th:text="${v.startDate != null ? #temporals.format(v.startDate, 'dd/MM/yyyy HH:mm') : '—'}">—</span></div>
+                                    <div>Đến: <span th:text="${v.endDate != null ? #temporals.format(v.endDate, 'dd/MM/yyyy HH:mm') : '—'}">—</span></div>
+                                </td>
+                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                    <span th:if="${rowState == 'ACTIVE'}"
+                                          class="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                        Hoạt động
+                                    </span>
+                                    <span th:if="${rowState == 'EXPIRED'}"
+                                          class="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                        Hết hạn
+                                    </span>
+                                    <span th:if="${rowState == 'DISABLED'}"
+                                          class="px-2 py-0.5 text-[10px] font-bold bg-zinc-200 text-zinc-600">
+                                        Tạm khóa
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a th:href="@{/admin/vouchers/edit/{id}(id=${v.id})}"
+                                           class="px-2.5 py-1 border border-zinc-300 hover:border-zinc-950 font-semibold text-zinc-800 transition-colors">
+                                            Sửa
+                                        </a>
+                                        <form th:action="@{/admin/vouchers/toggle/{id}(id=${v.id})}" method="post" class="inline">
+                                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 border border-zinc-300 hover:border-blue-600 hover:text-blue-600 font-semibold text-zinc-700 transition-colors">
+                                                <span th:text="${v.status == true} ? 'Khóa' : 'Mở'">Khóa</span>
+                                            </button>
+                                        </form>
+                                        <form th:action="@{/admin/vouchers/delete/{id}(id=${v.id})}" method="post" class="inline"
+                                              onsubmit="return confirm('Xóa voucher này?');">
+                                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold transition-colors">
+                                                Xóa
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(voucherList)}">
+                                <td colspan="7" class="py-8 px-4 text-center text-zinc-500">Chưa có mã voucher nào.</td>
+                            </tr>
+                            <tr id="voucherFilterEmptyRow" class="hidden">
+                                <td colspan="7" class="py-8 px-4 text-center text-zinc-500">Không tìm thấy voucher phù hợp.</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        ['adminToast', 'adminErrorToast'].forEach((id) => {
+            const toast = document.getElementById(id);
+            if (toast) {
+                setTimeout(() => {
+                    toast.classList.add('opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3000);
+            }
+        });
+
+        function populateVoucherStats() {
+            const rows = [...document.querySelectorAll('tbody tr.voucher-row')];
+            let active = 0;
+            let disabled = 0;
+            let usedSum = 0;
+
+            rows.forEach((row) => {
+                const state = row.getAttribute('data-state');
+                if (state === 'ACTIVE') active++;
+                if (state === 'DISABLED') disabled++;
+                usedSum += Number(row.getAttribute('data-used')) || 0;
+            });
+
+            const activeEl = document.getElementById('activeVoucherStat');
+            const disabledEl = document.getElementById('disabledVoucherStat');
+            const usedEl = document.getElementById('totalUsedCountStat');
+
+            if (activeEl) activeEl.textContent = active.toLocaleString('vi-VN');
+            if (disabledEl) disabledEl.textContent = disabled.toLocaleString('vi-VN');
+            if (usedEl) usedEl.textContent = usedSum.toLocaleString('vi-VN');
+        }
+
+        function focusVoucherCodeInput(e) {
+            const input = document.getElementById('adminVoucherCodeInput');
+            if (input) {
+                if (e) e.preventDefault();
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input.focus();
+            }
+        }
+
+        const voucherQuickSearch = document.getElementById('voucherQuickSearch');
+        const voucherStatusFilter = document.getElementById('voucherStatusFilter');
+        const clearVoucherFilterBtn = document.getElementById('clearVoucherFilterBtn');
+        const voucherCountBadge = document.getElementById('voucherCountBadge');
+        const voucherFilterHint = document.getElementById('voucherFilterHint');
+
+        function applyVoucherFilter() {
+            const q = (voucherQuickSearch ? voucherQuickSearch.value : '').trim().toLowerCase();
+            const st = voucherStatusFilter ? voucherStatusFilter.value : 'ALL';
+            const rows = [...document.querySelectorAll('tbody tr.voucher-row')];
+            const emptyRow = document.getElementById('voucherFilterEmptyRow');
+
+            let matched = 0;
+            rows.forEach((row) => {
+                const code = (row.getAttribute('data-code') || '').toLowerCase();
+                const desc = (row.getAttribute('data-desc') || '').toLowerCase();
+                const state = row.getAttribute('data-state') || 'ACTIVE';
+
+                const matchQuery = q === '' || code.includes(q) || desc.includes(q);
+                const matchState = st === 'ALL' || state === st;
+                const show = matchQuery && matchState;
+
+                row.classList.toggle('hidden', !show);
+                if (show) matched++;
+            });
+
+            if (voucherCountBadge) {
+                voucherCountBadge.textContent = matched + ' mã';
+            }
+            if (emptyRow) {
+                emptyRow.classList.toggle('hidden', !(rows.length > 0 && matched === 0));
+            }
+            if (voucherFilterHint) {
+                voucherFilterHint.textContent = (q === '' && st === 'ALL') ? '' : ('Hiển thị ' + matched + '/' + rows.length + ' mã');
+            }
+        }
+
+        populateVoucherStats();
+
+        if (voucherQuickSearch) voucherQuickSearch.addEventListener('input', applyVoucherFilter);
+        if (voucherStatusFilter) voucherStatusFilter.addEventListener('change', applyVoucherFilter);
+        if (clearVoucherFilterBtn) {
+            clearVoucherFilterBtn.addEventListener('click', () => {
+                if (voucherQuickSearch) voucherQuickSearch.value = '';
+                if (voucherStatusFilter) voucherStatusFilter.value = 'ALL';
+                applyVoucherFilter();
+                voucherQuickSearch?.focus();
+            });
+        }
+    </script>
+</body>
+</html>

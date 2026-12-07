@@ -10,7 +10,7 @@ import com.example.electronics_store.Model.ProductDetailDTO;
 public interface ProductService {
     List<ProductCardDTO> getAllActiveProductCards();
 
-    ProductDetailDTO getProductDetailBySlug(String slug, Long variantId);
+    ProductDetailDTO getProductDetailBySlug(String slug);
 
     Page<ProductCardDTO> searchProducts(
             String brand,

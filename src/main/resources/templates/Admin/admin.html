@@ -52,40 +52,68 @@
         <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
 
             <!-- Tiêu đề trang + Lối tắt thao tác nhanh -->
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div>
+            <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                <div class="shrink-0">
                     <h1 class="text-2xl font-bold tracking-tight text-zinc-950">
                         Bảng điều khiển quản trị
                     </h1>
                     <p class="text-xs text-zinc-500 mt-1">
-                        Theo dõi doanh thu, tình trạng xử lý đơn hàng và hoạt động danh mục thiết bị điện tử.
+                        Dữ liệu thực tế về doanh thu, tiến độ đơn hàng và danh mục thiết bị trong hệ thống.
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 text-xs">
+                <div class="flex flex-wrap items-center xl:justify-end gap-2 text-xs">
                     <a th:href="@{/admin/orders}"
-                       class="h-9 px-3.5 bg-white border border-zinc-300 hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-800 inline-flex items-center gap-2 transition-colors">
+                    class="h-9 px-3 bg-white border border-zinc-300 hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors">
                         <i class="fa-solid fa-list-check text-[11px]"></i>
                         <span>Xử lý đơn hàng</span>
                     </a>
                     <a th:href="@{/admin/products}"
-                       class="h-9 px-3.5 bg-white border border-zinc-300 hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-800 inline-flex items-center gap-2 transition-colors">
+                    class="h-9 px-3 bg-white border border-zinc-300 hover:border-zinc-950 font-bold uppercase tracking-wider text-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors">
                         <i class="fa-solid fa-boxes-stacked text-[11px]"></i>
                         <span>Quản lý sản phẩm</span>
                     </a>
+
+                    <form th:action="@{/admin/revenue/export}" method="get" class="inline-flex items-center gap-1.5">
+                        <select name="period"
+                                aria-label="Chọn kỳ báo cáo doanh thu"
+                                class="h-9 px-2.5 text-xs font-bold bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none text-zinc-800 cursor-pointer whitespace-nowrap">
+                            <option value="DAY" th:selected="${selectedPeriod == 'DAY'}">Theo ngày</option>
+                            <option value="WEEK" th:selected="${selectedPeriod == 'WEEK'}">Theo tuần</option>
+                            <option value="MONTH" th:selected="${selectedPeriod == null or selectedPeriod == 'MONTH'}">Theo tháng</option>
+                            <option value="QUARTER" th:selected="${selectedPeriod == 'QUARTER'}">Theo quý</option>
+                            <option value="YEAR" th:selected="${selectedPeriod == 'YEAR'}">Theo năm</option>
+                        </select>
+
+                        <button type="submit"
+                                name="format"
+                                value="pdf"
+                                class="h-9 px-3 bg-rose-600 hover:bg-rose-700 text-white font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer">
+                            <i class="fa-solid fa-file-pdf text-[11px]"></i>
+                            <span>Xuất PDF</span>
+                        </button>
+
+                        <button type="submit"
+                                name="format"
+                                value="excel"
+                                class="h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer">
+                            <i class="fa-solid fa-file-excel text-[11px]"></i>
+                            <span>Xuất Excel</span>
+                        </button>
+                    </form>
                 </div>
             </div>
 
             <!-- 1. Hàng 4 thẻ KPI cốt lõi -->
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <!-- KPI 1: Doanh thu có dropdown Ngày / Tuần / Tháng / Quý / Năm -->
+                <!-- KPI 1: Doanh thu thật theo khung thời gian -->
                 <div id="dashboardRevenueCard"
-     class="bg-white border border-zinc-200 p-4 flex flex-col justify-between"
-     th:attr="data-rev-day=${revenueDay != null ? revenueDay : 18500000L},
-              data-rev-week=${revenueWeek != null ? revenueWeek : 124900000L},
-              data-rev-month=${revenueMonth != null ? revenueMonth : 486200000L},
-              data-rev-quarter=${revenueQuarter != null ? revenueQuarter : 1420500000L},
-              data-rev-year=${revenueYear != null ? revenueYear : 5290000000L}">
+                     class="bg-white border border-zinc-200 p-4 flex flex-col justify-between"
+                     th:attr="data-rev-day=${revenueDay != null ? revenueDay : 0},
+                              data-rev-week=${revenueWeek != null ? revenueWeek : 0},
+                              data-rev-month=${revenueMonth != null ? revenueMonth : 0},
+                              data-rev-quarter=${revenueQuarter != null ? revenueQuarter : 0},
+                              data-rev-year=${revenueYear != null ? revenueYear : 0}">
                     <div class="flex items-center justify-between gap-2">
                         <span id="dashboardRevenueLabel"
                               class="text-[10px] font-bold uppercase tracking-wider text-blue-600">
@@ -106,9 +134,8 @@
                          class="text-xl sm:text-2xl font-extrabold text-blue-600 mt-1.5 tabular-nums truncate">
                         0đ
                     </div>
-                    <div class="text-[11px] text-emerald-600 font-semibold mt-1">
-                        <i class="fa-solid fa-arrow-trend-up mr-1"></i>
-                        <span>So với kỳ trước: +12.4%</span>
+                    <div class="text-[11px] text-zinc-500 font-medium mt-1">
+                        Tính trên các đơn hợp lệ (không tính đơn hủy)
                     </div>
                 </div>
 
@@ -119,7 +146,7 @@
                         <i class="fa-solid fa-clock text-xs text-amber-500"></i>
                     </div>
                     <div class="text-2xl font-extrabold text-zinc-950 mt-1.5 tabular-nums"
-                         th:text="${pendingOrders != null ? pendingOrders : 6}">6</div>
+                         th:text="${pendingOrders != null ? pendingOrders : 0}">0</div>
                     <a th:href="@{/admin/orders(status='PENDING')}"
                        class="text-[11px] font-semibold text-zinc-600 hover:text-zinc-950 mt-1 inline-flex items-center gap-1">
                         <span>Xem danh sách chờ duyệt</span>
@@ -134,12 +161,12 @@
                         <i class="fa-solid fa-laptop text-xs text-zinc-400"></i>
                     </div>
                     <div class="text-2xl font-extrabold text-zinc-950 mt-1.5 tabular-nums"
-                         th:text="${totalProducts != null ? totalProducts : 24}">24</div>
+                         th:text="${totalProducts != null ? totalProducts : 0}">0</div>
                     <div class="text-[11px] text-zinc-500 mt-1">
                         Đang hiển thị: <strong class="text-emerald-600 tabular-nums"
-                                               th:text="${activeProducts != null ? activeProducts : 21}">21</strong>
+                                               th:text="${activeProducts != null ? activeProducts : 0}">0</strong>
                         · Đang ẩn: <strong class="text-zinc-700 tabular-nums"
-                                            th:text="${hiddenProducts != null ? hiddenProducts : 3}">3</strong>
+                                            th:text="${hiddenProducts != null ? hiddenProducts : 0}">0</strong>
                     </div>
                 </div>
 
@@ -150,10 +177,10 @@
                         <i class="fa-solid fa-circle-check text-xs text-emerald-500"></i>
                     </div>
                     <div class="text-2xl font-extrabold text-zinc-950 mt-1.5 tabular-nums"
-                         th:text="${completionRate != null ? completionRate + '%' : '91.5%'}">91.5%</div>
+                         th:text="${completionRate != null ? completionRate + '%' : '0.0%'}">0.0%</div>
                     <div class="text-[11px] text-zinc-500 mt-1">
                         Tổng đơn ghi nhận: <strong class="text-zinc-800 tabular-nums"
-                                                 th:text="${totalOrders != null ? totalOrders : 47}">47</strong>
+                                                 th:text="${totalOrders != null ? totalOrders : 0}">0</strong>
                     </div>
                 </div>
             </div>
@@ -161,11 +188,16 @@
             <!-- 2. Khu vực Biểu đồ doanh thu & Phân bổ trạng thái đơn hàng -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- Biểu đồ doanh thu (2 cột) -->
-                <section class="lg:col-span-2 bg-white border border-zinc-200 p-5 flex flex-col justify-between">
+                <section id="revenueChartSection"
+                         class="lg:col-span-2 bg-white border border-zinc-200 p-5 flex flex-col justify-between"
+                         th:attr="data-week=${weekChartJson != null ? weekChartJson : '[0,0,0,0,0,0,0]'},
+                                  data-month=${monthChartJson != null ? monthChartJson : '[0,0,0,0]'},
+                                  data-quarter=${quarterChartJson != null ? quarterChartJson : '[0,0,0]'},
+                                  data-quarter-labels=${quarterLabels != null ? quarterLabels : 'Tháng 1,Tháng 2,Tháng 3'}">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-zinc-100">
                         <div>
                             <h2 class="text-sm font-bold uppercase tracking-wider text-zinc-950">Biểu đồ doanh thu</h2>
-                            <p class="text-xs text-zinc-500 mt-0.5">Ước tính biến động doanh thu theo từng khung thời gian.</p>
+                            <p class="text-xs text-zinc-500 mt-0.5">Doanh thu thực tế theo từng khung thời gian từ đơn hàng.</p>
                         </div>
                         <div class="flex items-center gap-1 text-[11px] font-bold">
                             <button type="button"
@@ -194,8 +226,14 @@
                     </div>
                 </section>
 
-                <!-- Phân bổ trạng thái đơn hàng (1 cột) -->
-                <section class="bg-white border border-zinc-200 p-5 flex flex-col justify-between">
+                <!-- Phân bổ trạng thái đơn hàng thật (1 cột) -->
+                <section class="bg-white border border-zinc-200 p-5 flex flex-col justify-between"
+                         th:with="tot=${totalOrders != null and totalOrders > 0 ? totalOrders : 1},
+                                  pCnt=${pendingOrders != null ? pendingOrders : 0},
+                                  cCnt=${confirmedOrders != null ? confirmedOrders : 0},
+                                  sCnt=${shippingOrders != null ? shippingOrders : 0},
+                                  dCnt=${completedOrders != null ? completedOrders : 0},
+                                  xCnt=${cancelledOrders != null ? cancelledOrders : 0}">
                     <div>
                         <div class="pb-4 border-b border-zinc-100">
                             <h2 class="text-sm font-bold uppercase tracking-wider text-zinc-950">Trạng thái đơn hàng</h2>
@@ -206,50 +244,55 @@
                             <div>
                                 <div class="flex justify-between font-semibold mb-1">
                                     <span class="text-amber-700">Chờ xử lý</span>
-                                    <span class="tabular-nums text-zinc-800">6 đơn</span>
+                                    <span class="tabular-nums text-zinc-800" th:text="${pCnt + ' đơn'}">0 đơn</span>
                                 </div>
                                 <div class="w-full h-2 bg-zinc-100 overflow-hidden">
-                                    <div class="h-full bg-amber-500" style="width: 15%"></div>
+                                    <div class="h-full bg-amber-500"
+                                         th:style="'width:' + ${(totalOrders != null and totalOrders > 0) ? (pCnt * 100 / tot) : 0} + '%'"></div>
                                 </div>
                             </div>
 
                             <div>
                                 <div class="flex justify-between font-semibold mb-1">
                                     <span class="text-blue-700">Đã xác nhận</span>
-                                    <span class="tabular-nums text-zinc-800">5 đơn</span>
+                                    <span class="tabular-nums text-zinc-800" th:text="${cCnt + ' đơn'}">0 đơn</span>
                                 </div>
                                 <div class="w-full h-2 bg-zinc-100 overflow-hidden">
-                                    <div class="h-full bg-blue-600" style="width: 12%"></div>
+                                    <div class="h-full bg-blue-600"
+                                         th:style="'width:' + ${(totalOrders != null and totalOrders > 0) ? (cCnt * 100 / tot) : 0} + '%'"></div>
                                 </div>
                             </div>
 
                             <div>
                                 <div class="flex justify-between font-semibold mb-1">
                                     <span class="text-indigo-700">Đang giao</span>
-                                    <span class="tabular-nums text-zinc-800">8 đơn</span>
+                                    <span class="tabular-nums text-zinc-800" th:text="${sCnt + ' đơn'}">0 đơn</span>
                                 </div>
                                 <div class="w-full h-2 bg-zinc-100 overflow-hidden">
-                                    <div class="h-full bg-indigo-500" style="width: 20%"></div>
+                                    <div class="h-full bg-indigo-500"
+                                         th:style="'width:' + ${(totalOrders != null and totalOrders > 0) ? (sCnt * 100 / tot) : 0} + '%'"></div>
                                 </div>
                             </div>
 
                             <div>
                                 <div class="flex justify-between font-semibold mb-1">
                                     <span class="text-emerald-700">Hoàn tất</span>
-                                    <span class="tabular-nums text-zinc-800">25 đơn</span>
+                                    <span class="tabular-nums text-zinc-800" th:text="${dCnt + ' đơn'}">0 đơn</span>
                                 </div>
                                 <div class="w-full h-2 bg-zinc-100 overflow-hidden">
-                                    <div class="h-full bg-emerald-500" style="width: 45%"></div>
+                                    <div class="h-full bg-emerald-500"
+                                         th:style="'width:' + ${(totalOrders != null and totalOrders > 0) ? (dCnt * 100 / tot) : 0} + '%'"></div>
                                 </div>
                             </div>
 
                             <div>
                                 <div class="flex justify-between font-semibold mb-1">
                                     <span class="text-red-600">Đã hủy</span>
-                                    <span class="tabular-nums text-zinc-800">3 đơn</span>
+                                    <span class="tabular-nums text-zinc-800" th:text="${xCnt + ' đơn'}">0 đơn</span>
                                 </div>
                                 <div class="w-full h-2 bg-zinc-100 overflow-hidden">
-                                    <div class="h-full bg-red-500" style="width: 8%"></div>
+                                    <div class="h-full bg-red-500"
+                                         th:style="'width:' + ${(totalOrders != null and totalOrders > 0) ? (xCnt * 100 / tot) : 0} + '%'"></div>
                                 </div>
                             </div>
                         </div>
@@ -264,7 +307,7 @@
                 </section>
             </div>
 
-            <!-- 3. Danh sách "Cần xử lý ngay": Đơn hàng gần đây & Sản phẩm nhanh -->
+            <!-- 3. Danh sách dữ liệu thật: Đơn hàng gần đây & Sản phẩm gần đây -->
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
                 <!-- Đơn hàng gần đây (7 cột) -->
                 <section class="xl:col-span-7 bg-white border border-zinc-200 overflow-hidden">
@@ -289,65 +332,46 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-zinc-100">
-                                <tr th:each="ord : ${recentOrders}" class="hover:bg-zinc-50/80">
+                                <tr th:each="ord : ${recentOrders}"
+                                    th:with="st=${ord.orderStatus != null ? #strings.toUpperCase(#strings.trim(ord.orderStatus.toString())) : 'PENDING'}"
+                                    class="hover:bg-zinc-50/80">
                                     <td class="py-3 px-4 font-mono font-bold text-zinc-900 whitespace-nowrap"
                                         th:text="${ord.orderCode != null ? ord.orderCode : ('#ORD-' + ord.id)}">#ORD-101</td>
                                     <td class="py-3 px-4">
-                                        <div class="font-semibold text-zinc-900" th:text="${ord.recipientName}">Nguyễn Văn A</div>
-                                        <div class="text-[11px] text-zinc-500 tabular-nums" th:text="${ord.recipientPhone}">0901234567</div>
+                                        <div class="font-semibold text-zinc-900" th:text="${ord.recipientName}">Khách hàng</div>
+                                        <div class="text-[11px] text-zinc-500 tabular-nums" th:text="${ord.recipientPhone}"></div>
                                     </td>
                                     <td class="py-3 px-4 font-bold text-blue-600 tabular-nums whitespace-nowrap"
                                         th:text="${ord.totalAmount != null ? #numbers.formatDecimal(ord.totalAmount, 0, 'POINT', 0, 'COMMA') + 'đ' : '0đ'}">
-                                        24.500.000đ
+                                        0đ
                                     </td>
                                     <td class="py-3 px-4 whitespace-nowrap">
-                                        <span class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded"
-                                              th:text="${ord.orderStatus != null ? ord.orderStatus : 'PENDING'}">PENDING</span>
+                                        <span th:if="${st == 'COMPLETED' or st == 'DELIVERED' or st == 'PAID'}"
+                                              class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 rounded"
+                                              th:text="${st}">COMPLETED</span>
+                                        <span th:if="${st == 'SHIPPING'}"
+                                              class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-800 rounded">SHIPPING</span>
+                                        <span th:if="${st == 'CONFIRMED'}"
+                                              class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 rounded">CONFIRMED</span>
+                                        <span th:if="${st == 'CANCELLED'}"
+                                              class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700 rounded">CANCELLED</span>
+                                        <span th:if="${st != 'COMPLETED' and st != 'DELIVERED' and st != 'PAID' and st != 'SHIPPING' and st != 'CONFIRMED' and st != 'CANCELLED'}"
+                                              class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded"
+                                              th:text="${st}">PENDING</span>
                                     </td>
                                 </tr>
 
-                                <!-- Dữ liệu mẫu hiển thị khi chưa truyền recentOrders từ controller -->
-                                <th:block th:if="${recentOrders == null or #lists.isEmpty(recentOrders)}">
-                                    <tr class="hover:bg-zinc-50/80">
-                                        <td class="py-3 px-4 font-mono font-bold text-zinc-900 whitespace-nowrap">#ORD-202611-08</td>
-                                        <td class="py-3 px-4">
-                                            <div class="font-semibold text-zinc-900">Trần Minh Khoa</div>
-                                            <div class="text-[11px] text-zinc-500 tabular-nums">0918 452 119</div>
-                                        </td>
-                                        <td class="py-3 px-4 font-bold text-blue-600 tabular-nums whitespace-nowrap">26.990.000đ</td>
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <span class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded">Chờ xử lý</span>
-                                        </td>
-                                    </tr>
-                                    <tr class="hover:bg-zinc-50/80">
-                                        <td class="py-3 px-4 font-mono font-bold text-zinc-900 whitespace-nowrap">#ORD-202611-07</td>
-                                        <td class="py-3 px-4">
-                                            <div class="font-semibold text-zinc-900">Lê Thị Thu Hà</div>
-                                            <div class="text-[11px] text-zinc-500 tabular-nums">0983 774 620</div>
-                                        </td>
-                                        <td class="py-3 px-4 font-bold text-blue-600 tabular-nums whitespace-nowrap">18.490.000đ</td>
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <span class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-800 rounded">Đang giao</span>
-                                        </td>
-                                    </tr>
-                                    <tr class="hover:bg-zinc-50/80">
-                                        <td class="py-3 px-4 font-mono font-bold text-zinc-900 whitespace-nowrap">#ORD-202611-06</td>
-                                        <td class="py-3 px-4">
-                                            <div class="font-semibold text-zinc-900">Phạm Quốc Bảo</div>
-                                            <div class="text-[11px] text-zinc-500 tabular-nums">0932 109 884</div>
-                                        </td>
-                                        <td class="py-3 px-4 font-bold text-blue-600 tabular-nums whitespace-nowrap">33.200.000đ</td>
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <span class="inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 rounded">Hoàn tất</span>
-                                        </td>
-                                    </tr>
-                                </th:block>
+                                <tr th:if="${recentOrders == null or #lists.isEmpty(recentOrders)}">
+                                    <td colspan="4" class="py-8 px-4 text-center text-zinc-500">
+                                        Chưa có đơn hàng nào trong hệ thống.
+                                    </td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
                 </section>
 
-                <!-- Sản phẩm nổi bật / mới thêm (5 cột) -->
+                <!-- Sản phẩm gần đây (5 cột) -->
                 <section class="xl:col-span-5 bg-white border border-zinc-200 overflow-hidden flex flex-col justify-between">
                     <div>
                         <div class="p-4 sm:px-5 border-b border-zinc-200 flex items-center justify-between">
@@ -375,39 +399,10 @@
                                 </div>
                             </div>
 
-                            <!-- Dữ liệu mẫu hiển thị khi chưa truyền recentProducts từ controller -->
-                            <th:block th:if="${recentProducts == null or #lists.isEmpty(recentProducts)}">
-                                <div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-50/80">
-                                    <div class="min-w-0">
-                                        <div class="font-semibold text-zinc-950 truncate">ASUS Vivobook 15 OLED</div>
-                                        <div class="text-[11px] text-zinc-500 font-mono">LP-ASUS-015</div>
-                                    </div>
-                                    <div class="text-right whitespace-nowrap">
-                                        <div class="font-bold text-blue-600 tabular-nums">17.490.000đ</div>
-                                        <span class="text-[10px] font-bold uppercase text-emerald-600">Hiển thị</span>
-                                    </div>
-                                </div>
-                                <div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-50/80">
-                                    <div class="min-w-0">
-                                        <div class="font-semibold text-zinc-950 truncate">MSI Thin 15 B13UCX</div>
-                                        <div class="text-[11px] text-zinc-500 font-mono">LP-MSI-13U</div>
-                                    </div>
-                                    <div class="text-right whitespace-nowrap">
-                                        <div class="font-bold text-blue-600 tabular-nums">19.990.000đ</div>
-                                        <span class="text-[10px] font-bold uppercase text-emerald-600">Hiển thị</span>
-                                    </div>
-                                </div>
-                                <div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-50/80">
-                                    <div class="min-w-0">
-                                        <div class="font-semibold text-zinc-950 truncate">Lenovo LOQ 15IAX9</div>
-                                        <div class="text-[11px] text-zinc-500 font-mono">LP-LEN-15X9</div>
-                                    </div>
-                                    <div class="text-right whitespace-nowrap">
-                                        <div class="font-bold text-blue-600 tabular-nums">22.290.000đ</div>
-                                        <span class="text-[10px] font-bold uppercase text-zinc-500">Đang ẩn</span>
-                                    </div>
-                                </div>
-                            </th:block>
+                            <div th:if="${recentProducts == null or #lists.isEmpty(recentProducts)}"
+                                 class="p-8 text-center text-zinc-500">
+                                Chưa có sản phẩm nào trong hệ thống.
+                            </div>
                         </div>
                     </div>
 
@@ -460,20 +455,37 @@
             valueEl.textContent = formatVnd(raw);
         }
 
-        const CHART_DATASETS = {
-            WEEK: {
-                labels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-                data: [14200000, 16800000, 15100000, 19400000, 21000000, 20000000, 18500000]
-            },
-            MONTH: {
-                labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
-                data: [108500000, 124000000, 118800000, 134900000]
-            },
-            QUARTER: {
-                labels: ['Tháng 1', 'Tháng 2', 'Tháng 3'],
-                data: [435000000, 499300000, 486200000]
+        function parseChartArray(raw, fallback) {
+            try {
+                const arr = JSON.parse(raw);
+                return Array.isArray(arr) ? arr.map(Number) : fallback;
+            } catch (_) {
+                return fallback;
             }
-        };
+        }
+
+        function getChartDatasets() {
+            const sec = document.getElementById('revenueChartSection');
+            const weekData = parseChartArray(sec?.getAttribute('data-week'), [0, 0, 0, 0, 0, 0, 0]);
+            const monthData = parseChartArray(sec?.getAttribute('data-month'), [0, 0, 0, 0]);
+            const quarterData = parseChartArray(sec?.getAttribute('data-quarter'), [0, 0, 0]);
+            const quarterLabelsRaw = sec?.getAttribute('data-quarter-labels') || 'Tháng 1,Tháng 2,Tháng 3';
+
+            return {
+                WEEK: {
+                    labels: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
+                    data: weekData
+                },
+                MONTH: {
+                    labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
+                    data: monthData
+                },
+                QUARTER: {
+                    labels: quarterLabelsRaw.split(',').map(s => s.trim()),
+                    data: quarterData
+                }
+            };
+        }
 
         let revenueChartInstance = null;
 
@@ -481,7 +493,8 @@
             const canvas = document.getElementById('revenueOverviewChart');
             if (!canvas || typeof Chart === 'undefined') return;
 
-            const dataset = CHART_DATASETS[mode] || CHART_DATASETS.MONTH;
+            const datasets = getChartDatasets();
+            const dataset = datasets[mode] || datasets.MONTH;
             if (revenueChartInstance) {
                 revenueChartInstance.destroy();
             }
